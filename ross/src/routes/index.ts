@@ -1,6 +1,7 @@
 import {FastifyInstance} from 'fastify';
 
 import {registerAggregateRoutes} from '@/routes/aggregate/aggregate';
+import {registerAuthRoutes} from '@/routes/auth';
 import {registerCustomEndpointRoutes} from '@/routes/custom-endpoints/custom-endpoints';
 import {registerDeleteRoutes} from '@/routes/models/delete';
 import {registerEditRoutes} from '@/routes/models/edit';
@@ -44,6 +45,9 @@ export function registerRoutes(
 
   // custom endpoints
   registerCustomEndpointRoutes(app, config);
+
+  // authentication
+  registerAuthRoutes(app, config);
 }
 
 export {registerHealthRoute} from '@/routes/health';

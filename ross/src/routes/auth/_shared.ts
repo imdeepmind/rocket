@@ -2,6 +2,7 @@ import {APIError} from 'better-auth/api';
 import {fromNodeHeaders} from 'better-auth/node';
 import {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 
+import {RossAuth} from '@/lib/auth/better-auth';
 import {
   buildSecurityArray,
   getResponseStructureSchema,
@@ -11,6 +12,18 @@ import {ResolvedAppConfig} from '@/interfaces/config';
 import {AuthenticatedUser} from '@/types/fastify';
 
 export const AUTH_OPENAPI_TAG = 'Authentication';
+
+export const authUserResponseSchema = {
+  type: 'object',
+  additionalProperties: true,
+  properties: {
+    id: {type: 'string'},
+    email: {type: 'string'},
+    name: {type: 'string'},
+    emailVerified: {type: 'boolean'},
+    image: {type: ['string', 'null']},
+  },
+};
 
 export interface AuthRouteSchemaOptions {
   summary: string;
@@ -56,6 +69,19 @@ export function applyAuthHeaders(reply: FastifyReply, headers: Headers): void {
   if (location) {
     reply.header('location', location);
   }
+}
+
+/**
+ * Return the initialized Better Auth instance or throw a `500` error if
+ * authentication is not enabled on `app`.
+ */
+export function requireAuthInstance(app: FastifyInstance): RossAuth {
+  if (!app.auth) {
+    throw Object.assign(new Error('Authentication is not enabled'), {
+      statusCode: 500,
+    });
+  }
+  return app.auth;
 }
 
 /**

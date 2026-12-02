@@ -1,9 +1,12 @@
 import {betterAuth} from 'better-auth';
 import {drizzleAdapter} from 'better-auth/adapters/drizzle';
 import {bearer} from 'better-auth/plugins/bearer';
+import {emailOTP} from 'better-auth/plugins/email-otp';
 import {FastifyInstance} from 'fastify';
 
 import {DBEngine} from '@/interfaces/config';
+
+import {parseDuration} from '@/utils/duration';
 
 const DEFAULT_DEV_SECRET = 'ross-dev-better-auth-secret-change-in-production';
 
@@ -45,6 +48,48 @@ export function createAuth(fastify: FastifyInstance) {
     ? fastify.appConfig.rbac.roleField
     : undefined;
 
+  const emailAndPasswordConfig = authentication.enabled
+    ? authentication.providers.emailAndPassword
+    : undefined;
+  const includeBearer =
+    !authentication.enabled ||
+    authentication.delivery === 'bearer' ||
+    authentication.delivery === 'both';
+
+  const plugins = [
+    ...(includeBearer ? [bearer()] : []),
+    ...(emailAndPasswordConfig?.enabled
+      ? [
+          emailOTP({
+            overrideDefaultEmailVerification: true,
+            sendVerificationOnSignUp: true,
+            expiresIn: Math.floor(
+              parseDuration(emailAndPasswordConfig.otpExpiresIn) / 1000,
+            ),
+            sendVerificationOTP: async ({email, otp, type}) => {
+              if (!fastify.communicate) {
+                fastify.log.warn(
+                  {email, type},
+                  'Skipping OTP email delivery because integrations.email is not configured',
+                );
+                return;
+              }
+              const appName = fastify.appConfig.application.name;
+              const subject = `${appName}: Your verification code`;
+              const body = `Your ${type} verification code is: ${otp}`;
+              const htmlBody = `<p>Your ${type} verification code is: <strong>${otp}</strong></p>`;
+              await fastify.communicate.sendEmail(
+                email,
+                subject,
+                htmlBody,
+                body,
+              );
+            },
+          }),
+        ]
+      : []),
+  ];
+
   return betterAuth({
     secret,
     baseURL,
@@ -66,10 +111,18 @@ export function createAuth(fastify: FastifyInstance) {
           },
         }
       : {}),
-    emailAndPassword: {
-      enabled: true,
-    },
-    plugins: [bearer()],
+    emailAndPassword: emailAndPasswordConfig
+      ? {
+          enabled: emailAndPasswordConfig.enabled,
+          requireEmailVerification:
+            emailAndPasswordConfig.requireEmailVerification,
+          minPasswordLength: emailAndPasswordConfig.minPasswordLength,
+          maxPasswordLength: emailAndPasswordConfig.maxPasswordLength,
+        }
+      : {
+          enabled: true,
+        },
+    plugins,
   });
 }
 
