@@ -102,18 +102,22 @@ export function createAuth(fastify: FastifyInstance) {
       schema: fastify.db.tables,
       usePlural: true,
     }),
-    ...(roleField
-      ? {
-          user: {
+    user: {
+      deleteUser: {
+        enabled: true,
+      },
+      ...(roleField
+        ? {
             additionalFields: {
               [roleField]: {
                 type: 'string',
                 required: false,
+                input: false,
               },
             },
-          },
-        }
-      : {}),
+          }
+        : {}),
+    },
     emailAndPassword: emailAndPasswordConfig
       ? {
           enabled: emailAndPasswordConfig.enabled,

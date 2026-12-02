@@ -5,11 +5,17 @@ import {registerEmailChangeRequestRoute} from '@/routes/auth/email-change-reques
 import {registerLoginRoute} from '@/routes/auth/login';
 import {registerLogoutRoute} from '@/routes/auth/logout';
 import {registerMeRoute} from '@/routes/auth/me';
+import {registerMeDeleteRoute} from '@/routes/auth/me-delete';
+import {registerMeUpdateRoute} from '@/routes/auth/me-update';
 import {registerPasswordChangeRoute} from '@/routes/auth/password-change';
 import {registerPasswordForgotRoute} from '@/routes/auth/password-forgot';
 import {registerPasswordResetRoute} from '@/routes/auth/password-reset';
 import {registerPasswordVerifyRoute} from '@/routes/auth/password-verify';
 import {registerRegisterRoute} from '@/routes/auth/register';
+import {registerSessionsListRoute} from '@/routes/auth/sessions-list';
+import {registerSessionsRevokeRoute} from '@/routes/auth/sessions-revoke';
+import {registerSessionsRevokeAllRoute} from '@/routes/auth/sessions-revoke-all';
+import {registerSessionsRevokeOthersRoute} from '@/routes/auth/sessions-revoke-others';
 import {registerVerifyEmailRoute} from '@/routes/auth/verify-email';
 import {registerVerifyEmailSendRoute} from '@/routes/auth/verify-email-send';
 
@@ -27,7 +33,13 @@ export function registerAuthRoutes(
   }
 
   registerMeRoute(app, config);
+  registerMeUpdateRoute(app, config);
+  registerMeDeleteRoute(app, config);
   registerLogoutRoute(app, config);
+  registerSessionsListRoute(app, config);
+  registerSessionsRevokeRoute(app, config);
+  registerSessionsRevokeAllRoute(app, config);
+  registerSessionsRevokeOthersRoute(app, config);
 
   if (config.authentication.providers.emailAndPassword.enabled) {
     registerRegisterRoute(app, config);
