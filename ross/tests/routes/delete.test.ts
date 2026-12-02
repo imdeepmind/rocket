@@ -8,7 +8,11 @@ import {
 
 import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 const singleDeletableModel: Record<string, ModelConfig> = {
   users: {
@@ -279,7 +283,10 @@ describe('test delete api', () => {
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'DELETE',
@@ -500,7 +507,10 @@ describe('test delete api', () => {
         undefined,
         upAuthConfig,
       );
-      const token = fastify.jwt.sign({id: 7, email: 'alice@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'DELETE',
@@ -525,7 +535,10 @@ describe('test delete api', () => {
         undefined,
         upAuthConfig,
       );
-      const token = fastify.jwt.sign({id: 7, email: 'alice@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'DELETE',

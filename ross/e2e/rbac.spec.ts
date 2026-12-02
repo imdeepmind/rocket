@@ -4,7 +4,7 @@ import {AppConfigInput} from '@/interfaces/config';
 
 import {hash} from '@/utils/hash';
 
-import {createE2EServer, E2EServer} from './helpers/server';
+import {createE2EServer, E2EServer, stubE2ESession} from './helpers/server';
 
 const rbacE2EConfig: AppConfigInput = {
   application: {
@@ -285,7 +285,9 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
       expect(body.data).toHaveProperty('accessToken');
 
       const token = body.data.accessToken;
-      const decoded = server.app.jwt.decode(token) as Record<string, unknown>;
+      const decoded = JSON.parse(
+        Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'),
+      ) as Record<string, unknown>;
       expect(decoded.role).toBe(expectedRole);
       return token;
     }
@@ -362,7 +364,7 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
 
   test.describe('Undeclared or Missing Role Payload Workflows (Negative)', () => {
     test('authenticated user with undeclared role is forbidden (403 Forbidden)', async () => {
-      const unknownRoleToken = server.app.jwt.sign({
+      const unknownRoleToken = stubE2ESession(server.app, {
         id: 99,
         email: 'intruder@example.com',
         role: 'intruder',
@@ -377,7 +379,7 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
     });
 
     test('authenticated user without any role claim is forbidden (403 Forbidden)', async () => {
-      const noRoleToken = server.app.jwt.sign({
+      const noRoleToken = stubE2ESession(server.app, {
         id: 100,
         email: 'norole@example.com',
       });
@@ -818,7 +820,7 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
 
   test.describe('Multi-Role JWT Token Claims', () => {
     test('user with multiple roles is authorized if at least one role matches', async () => {
-      const multiToken = server.app.jwt.sign({
+      const multiToken = stubE2ESession(server.app, {
         id: 10,
         email: 'multirole@example.com',
         roles: ['guest', 'editor:senior'],
@@ -836,7 +838,7 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
     });
 
     test('user with multiple roles is forbidden if none match', async () => {
-      const multiFailToken = server.app.jwt.sign({
+      const multiFailToken = stubE2ESession(server.app, {
         id: 11,
         email: 'multifail@example.com',
         roles: ['guest', 'viewer'],

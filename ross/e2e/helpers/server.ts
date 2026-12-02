@@ -128,3 +128,52 @@ export async function createE2EServer(
     throw err;
   }
 }
+
+const e2eSessionsByApp = new WeakMap<
+  FastifyInstance,
+  Map<string, Record<string, unknown>>
+>();
+let e2eSessionCounter = 0;
+
+export function stubE2ESession(
+  app: FastifyInstance,
+  user: {id: string | number; email: string | null; [key: string]: unknown},
+): string {
+  if (!app.auth) {
+    throw new Error('stubE2ESession requires authentication to be enabled');
+  }
+
+  let tokenMap = e2eSessionsByApp.get(app);
+  if (!tokenMap) {
+    tokenMap = new Map();
+    e2eSessionsByApp.set(app, tokenMap);
+
+    const originalGetSession = app.auth.api.getSession.bind(app.auth.api);
+    app.auth.api.getSession = (async (opts: {headers: Headers}) => {
+      const authHeader = opts?.headers?.get('authorization');
+      if (authHeader?.startsWith('Bearer ')) {
+        const token = authHeader.slice(7);
+        const matchedUser = tokenMap!.get(token);
+        if (matchedUser) {
+          return {
+            user: matchedUser,
+            session: {
+              id: `e2e-session-${token}`,
+              userId: String(matchedUser.id),
+              expiresAt: new Date(Date.now() + 3600_000),
+              token,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+          };
+        }
+      }
+      return originalGetSession(opts as never);
+    }) as typeof app.auth.api.getSession;
+  }
+
+  e2eSessionCounter += 1;
+  const token = `e2e-token-${e2eSessionCounter}`;
+  tokenMap.set(token, user);
+  return token;
+}

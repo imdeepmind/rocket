@@ -296,7 +296,10 @@ function registerEditEndpoint(
     policy.roles,
   );
   const preValidation = protectedFields
-    ? [authPreValidation, buildProtectedFieldsPreValidation(app, protectedFields)]
+    ? [
+        authPreValidation,
+        buildProtectedFieldsPreValidation(app, protectedFields),
+      ]
     : authPreValidation;
 
   app.patch(

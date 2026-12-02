@@ -1,5 +1,6 @@
 import {betterAuth} from 'better-auth';
 import {drizzleAdapter} from 'better-auth/adapters/drizzle';
+import {bearer} from 'better-auth/plugins/bearer';
 import {FastifyInstance} from 'fastify';
 
 import {DBEngine} from '@/interfaces/config';
@@ -40,6 +41,9 @@ export function createAuth(fastify: FastifyInstance) {
   const trustedOrigins = authentication.enabled
     ? authentication.trustedOrigins
     : undefined;
+  const roleField = fastify.appConfig.rbac?.enabled
+    ? fastify.appConfig.rbac.roleField
+    : undefined;
 
   return betterAuth({
     secret,
@@ -50,9 +54,22 @@ export function createAuth(fastify: FastifyInstance) {
       schema: fastify.db.tables,
       usePlural: true,
     }),
+    ...(roleField
+      ? {
+          user: {
+            additionalFields: {
+              [roleField]: {
+                type: 'string',
+                required: false,
+              },
+            },
+          },
+        }
+      : {}),
     emailAndPassword: {
       enabled: true,
     },
+    plugins: [bearer()],
   });
 }
 

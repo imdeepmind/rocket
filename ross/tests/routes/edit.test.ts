@@ -9,7 +9,12 @@ import {
   sqlitePrepareMock,
   sqliteRunMock,
 } from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig, sqliteConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+  sqliteConfig,
+} from '@tests/helpers/test-app';
 
 const upAuthConfig = betterAuthConfig;
 
@@ -1092,7 +1097,10 @@ describe('test edit api', () => {
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'PATCH',

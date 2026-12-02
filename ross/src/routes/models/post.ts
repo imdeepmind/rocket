@@ -86,7 +86,10 @@ function registerPostEndpoint(
       schema,
       config: {apiIdentifier},
       preValidation: protectedFields
-        ? [authPreValidation, buildProtectedFieldsPreValidation(app, protectedFields)]
+        ? [
+            authPreValidation,
+            buildProtectedFieldsPreValidation(app, protectedFields),
+          ]
         : authPreValidation,
       preHandler: async request => {
         await app.callWebhook('request', request, null);

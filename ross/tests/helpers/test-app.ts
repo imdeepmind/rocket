@@ -96,58 +96,6 @@ export async function createTestApp(
   await fastify.register(webhookPlugin);
   await fastify.register(authPlugin);
 
-  if (appConfig.authentication.enabled) {
-    (
-      fastify as unknown as {
-        jwt: {sign: (payload: Record<string, unknown>) => string};
-      }
-    ).jwt = {
-      sign: (payload: Record<string, unknown>) =>
-        Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url'),
-    };
-
-    fastify.addHook('onRequest', async request => {
-      request.authenticate = async () => {
-        const apiKeyHeader = request.headers['x-api-key'];
-        if (
-          appConfig.authentication.enabled &&
-          appConfig.authentication.apiKey.enabled &&
-          typeof apiKeyHeader === 'string' &&
-          apiKeyHeader.length > 0
-        ) {
-          request.user = {
-            id: 'api-key-user',
-            email: null,
-            apiKey: apiKeyHeader,
-          };
-          return;
-        }
-
-        const authHeader = request.headers.authorization;
-        if (
-          typeof authHeader !== 'string' ||
-          !authHeader.startsWith('Bearer ')
-        ) {
-          throw Object.assign(
-            new Error('Invalid or expired authentication token'),
-            {statusCode: 401},
-          );
-        }
-        try {
-          const payload = JSON.parse(
-            Buffer.from(authHeader.slice(7), 'base64url').toString('utf8'),
-          ) as {id: string; email: string | null; [key: string]: unknown};
-          request.user = payload;
-        } catch {
-          throw Object.assign(
-            new Error('Invalid or expired authentication token'),
-            {statusCode: 401},
-          );
-        }
-      };
-    });
-  }
-
   if (Object.keys(models).length > 0 || apis || customEndpoints) {
     // Mirror the production lifecycle in startServer: SSP injection runs in
     // preHandler so auth has populated request.user and AJV has validated.
@@ -158,4 +106,58 @@ export async function createTestApp(
   }
   await fastify.ready();
   return fastify;
+}
+
+const mockedSessionsByApp = new WeakMap<
+  FastifyInstance,
+  Map<string, Record<string, unknown>>
+>();
+let mockSessionCounter = 0;
+
+/**
+ * Stub `app.auth.api.getSession` for route tests that run against mocked DBs
+ * instead of a live Better Auth database. Returns a bearer token that
+ * resolves `user` through the real `authPlugin` `request.authenticate` hook.
+ */
+export function mockAuthSession(
+  app: FastifyInstance,
+  user: {id: string | number; email: string | null; [key: string]: unknown},
+): string {
+  if (!app.auth) {
+    throw new Error('mockAuthSession requires authentication to be enabled');
+  }
+
+  let tokenMap = mockedSessionsByApp.get(app);
+  if (!tokenMap) {
+    tokenMap = new Map();
+    mockedSessionsByApp.set(app, tokenMap);
+
+    const originalGetSession = app.auth.api.getSession.bind(app.auth.api);
+    app.auth.api.getSession = (async (opts: {headers: Headers}) => {
+      const authHeader = opts?.headers?.get('authorization');
+      if (authHeader?.startsWith('Bearer ')) {
+        const token = authHeader.slice(7);
+        const matchedUser = tokenMap!.get(token);
+        if (matchedUser) {
+          return {
+            user: matchedUser,
+            session: {
+              id: `mock-session-${token}`,
+              userId: String(matchedUser.id),
+              expiresAt: new Date(Date.now() + 3600_000),
+              token,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+          };
+        }
+      }
+      return originalGetSession(opts as never);
+    }) as typeof app.auth.api.getSession;
+  }
+
+  mockSessionCounter += 1;
+  const token = `mock-token-${mockSessionCounter}`;
+  tokenMap.set(token, user);
+  return token;
 }

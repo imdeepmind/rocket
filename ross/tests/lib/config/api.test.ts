@@ -527,12 +527,12 @@ describe('getApiRouteTargets', () => {
 test('resolveApiPolicy handles internal auth models as hard-blocked', () => {
   const config = resolve();
 
-  expect(resolveApiPolicy(config, 'model.v1.sessions.unknown.getAll').enabled).toBe(
-    false,
-  );
-  expect(resolveApiPolicy(config, 'model.v1.accounts.unknown.getAll').enabled).toBe(
-    false,
-  );
+  expect(
+    resolveApiPolicy(config, 'model.v1.sessions.unknown.getAll').enabled,
+  ).toBe(false);
+  expect(
+    resolveApiPolicy(config, 'model.v1.accounts.unknown.getAll').enabled,
+  ).toBe(false);
   expect(
     resolveApiPolicy(config, 'model.v1.verifications.unknown.getAll').enabled,
   ).toBe(false);

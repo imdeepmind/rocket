@@ -107,7 +107,10 @@ function validateAuthConstraints(config: AppConfig): string[] {
   }
 
   for (const [modelName, model] of Object.entries(config.data.models)) {
-    if (RESERVED_AUTH_MODEL_NAMES.has(modelName) && !isInjectedAuthModel(model)) {
+    if (
+      RESERVED_AUTH_MODEL_NAMES.has(modelName) &&
+      !isInjectedAuthModel(model)
+    ) {
       errors.push(
         `/data/models/${modelName}: model name "${modelName}" is reserved when authentication is enabled`,
       );

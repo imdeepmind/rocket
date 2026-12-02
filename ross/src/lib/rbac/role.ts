@@ -1,12 +1,12 @@
 import {RbacConfig} from '@/interfaces/config';
 
-export interface JwtRolePayload {
+export interface RolePayload {
   role?: string;
   roles?: string[];
 }
 
 /**
- * Extract role / roles from user record according to RBAC configuration.
+ * Extract role / roles from a Better Auth user record according to RBAC configuration.
  *
  * If RBAC is disabled or absent, returns an empty object.
  * If user has a string role: returns `{ role: string }`.
@@ -15,10 +15,10 @@ export interface JwtRolePayload {
  * If user has no role / null / undefined / empty: falls back to `rbac.defaultRole`,
  * returning `{ role: defaultRole }`.
  */
-export function extractJwtRolePayload(
+export function extractRolePayload(
   user: Record<string, unknown> | undefined,
   rbac: RbacConfig | undefined,
-): JwtRolePayload {
+): RolePayload {
   if (!rbac?.enabled) {
     return {};
   }

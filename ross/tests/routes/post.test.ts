@@ -16,6 +16,7 @@ import {
 } from '@tests/helpers/db-mocks';
 import {
   createTestApp,
+  mockAuthSession,
   mockModels,
   pgConfig,
   sqliteConfig,
@@ -219,7 +220,10 @@ describe('test post api', () => {
         undefined,
         upAuthConfig,
       );
-      const token = fastify.jwt.sign({id: 7, email: 'alice@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'POST',
@@ -654,7 +658,10 @@ describe('test post api', () => {
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'POST',

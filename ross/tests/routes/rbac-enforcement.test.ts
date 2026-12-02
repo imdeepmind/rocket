@@ -11,7 +11,11 @@ import {
 
 import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 describe('RBAC Route-Level PreValidation Enforcement', () => {
   const usersModel: Record<string, ModelConfig> = {
@@ -167,7 +171,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 Forbidden when user has role that does not match', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 1,
         email: 'viewer@example.com',
         role: 'viewer',
@@ -191,7 +195,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 Forbidden when user roles array does not match', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 2,
         email: 'user@example.com',
         roles: ['viewer', 'editor:junior'],
@@ -221,7 +225,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 3,
         email: 'manager@example.com',
         role: 'manager',
@@ -251,7 +255,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 4,
         email: 'admin@example.com',
         role: 'admin',
@@ -284,7 +288,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 5,
         email: 'editor@example.com',
         role: 'editor:junior',
@@ -321,7 +325,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 6,
         email: 'mgr@example.com',
         role: 'manager',
@@ -361,7 +365,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         .mockResolvedValueOnce({rows: [], rowCount: 1}) // DELETE
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 7,
         email: 'viewer@example.com',
         role: 'viewer',
@@ -406,7 +410,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 Forbidden when user has unauthorized role for PUT edit', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 20,
         email: 'junior@example.com',
         role: 'editor:junior',
@@ -437,7 +441,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 21,
         email: 'senior@example.com',
         role: 'editor:senior',
@@ -470,7 +474,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 22,
         email: 'multi@example.com',
         roles: ['guest', 'editor:senior'],
@@ -493,7 +497,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 when user has array roles and none are authorized for PUT edit', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 23,
         email: 'multi-fail@example.com',
         roles: ['guest', 'viewer'],
@@ -516,7 +520,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 Forbidden when user has viewer role for PATCH edit', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 24,
         email: 'viewer@example.com',
         role: 'viewer',
@@ -542,7 +546,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 25,
         email: 'admin@example.com',
         role: 'admin',
@@ -564,7 +568,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 Forbidden when user has unauthorized role for PUT edit', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 20,
         email: 'junior@example.com',
         role: 'editor:junior',
@@ -595,7 +599,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 21,
         email: 'senior@example.com',
         role: 'editor:senior',
@@ -628,7 +632,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 22,
         email: 'multi@example.com',
         roles: ['guest', 'editor:senior'],
@@ -651,7 +655,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 when user has array roles and none are authorized for PUT edit', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 23,
         email: 'multi-fail@example.com',
         roles: ['guest', 'viewer'],
@@ -674,7 +678,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 Forbidden when user has viewer role for PATCH edit', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 24,
         email: 'viewer@example.com',
         role: 'viewer',
@@ -700,7 +704,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 25,
         email: 'admin@example.com',
         role: 'admin',
@@ -748,7 +752,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 Forbidden when user lacks auditor or admin role on search route', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 30,
         email: 'viewer@example.com',
         role: 'viewer',
@@ -778,7 +782,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 31,
         email: 'auditor@example.com',
         role: 'auditor',
@@ -808,7 +812,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 32,
         email: 'admin@example.com',
         role: 'admin',
@@ -852,7 +856,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 Forbidden when user lacks auditor or admin role on search route', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 30,
         email: 'viewer@example.com',
         role: 'viewer',
@@ -882,7 +886,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 31,
         email: 'auditor@example.com',
         role: 'auditor',
@@ -912,7 +916,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 32,
         email: 'admin@example.com',
         role: 'admin',
@@ -944,7 +948,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     });
 
     test('returns 403 on custom endpoint when user lacks role', async () => {
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 8,
         email: 'editor@example.com',
         role: 'editor:senior',
@@ -967,7 +971,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         rowCount: 1,
       });
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 9,
         email: 'admin@example.com',
         role: 'admin',
@@ -999,7 +1003,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         rowCount: 1,
       });
 
-      const token = app.jwt.sign({
+      const token = mockAuthSession(app, {
         id: 33,
         email: 'viewer@example.com',
         role: 'viewer',
@@ -1048,7 +1052,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
       // User has viewer role which would normally be forbidden for GET /v1/members/
-      const token = disabledApp.jwt.sign({
+      const token = mockAuthSession(disabledApp, {
         id: 10,
         email: 'viewer@example.com',
         role: 'viewer',

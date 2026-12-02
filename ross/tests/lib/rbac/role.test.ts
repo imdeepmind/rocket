@@ -1,10 +1,10 @@
 import {describe, expect, it} from 'vitest';
 
-import {extractJwtRolePayload} from '@/lib/rbac';
+import {extractRolePayload} from '@/lib/rbac';
 
 import {RbacConfig} from '@/interfaces/config';
 
-describe('extractJwtRolePayload', () => {
+describe('extractRolePayload', () => {
   const baseRbac: RbacConfig = {
     enabled: true,
     roleField: 'role',
@@ -17,12 +17,12 @@ describe('extractJwtRolePayload', () => {
   };
 
   it('returns empty payload when rbac config is undefined', () => {
-    const payload = extractJwtRolePayload({role: 'admin'}, undefined);
+    const payload = extractRolePayload({role: 'admin'}, undefined);
     expect(payload).toEqual({});
   });
 
   it('returns empty payload when rbac is disabled', () => {
-    const payload = extractJwtRolePayload(
+    const payload = extractRolePayload(
       {role: 'admin'},
       {...baseRbac, enabled: false},
     );
@@ -30,28 +30,22 @@ describe('extractJwtRolePayload', () => {
   });
 
   it('extracts a single string role', () => {
-    const payload = extractJwtRolePayload({role: 'admin'}, baseRbac);
+    const payload = extractRolePayload({role: 'admin'}, baseRbac);
     expect(payload).toEqual({role: 'admin'});
   });
 
   it('extracts an array of string roles', () => {
-    const payload = extractJwtRolePayload(
-      {role: ['editor', 'viewer']},
-      baseRbac,
-    );
+    const payload = extractRolePayload({role: ['editor', 'viewer']}, baseRbac);
     expect(payload).toEqual({roles: ['editor', 'viewer']});
   });
 
   it('converts non-string items in array to strings', () => {
-    const payload = extractJwtRolePayload(
-      {role: [1, 2] as unknown[]},
-      baseRbac,
-    );
+    const payload = extractRolePayload({role: [1, 2] as unknown[]}, baseRbac);
     expect(payload).toEqual({roles: ['1', '2']});
   });
 
   it('parses a JSON-encoded string array', () => {
-    const payload = extractJwtRolePayload(
+    const payload = extractRolePayload(
       {role: '["editor", "viewer"]'},
       baseRbac,
     );
@@ -59,37 +53,37 @@ describe('extractJwtRolePayload', () => {
   });
 
   it('treats invalid JSON starting/ending with brackets as a plain string', () => {
-    const payload = extractJwtRolePayload({role: '[invalid-json'}, baseRbac);
+    const payload = extractRolePayload({role: '[invalid-json'}, baseRbac);
     expect(payload).toEqual({role: '[invalid-json'});
   });
 
   it('falls back to defaultRole when user role is null', () => {
-    const payload = extractJwtRolePayload({role: null}, baseRbac);
+    const payload = extractRolePayload({role: null}, baseRbac);
     expect(payload).toEqual({role: 'viewer'});
   });
 
   it('falls back to defaultRole when user role is undefined', () => {
-    const payload = extractJwtRolePayload({role: undefined}, baseRbac);
+    const payload = extractRolePayload({role: undefined}, baseRbac);
     expect(payload).toEqual({role: 'viewer'});
   });
 
   it('falls back to defaultRole when user role is empty string', () => {
-    const payload = extractJwtRolePayload({role: ''}, baseRbac);
+    const payload = extractRolePayload({role: ''}, baseRbac);
     expect(payload).toEqual({role: 'viewer'});
   });
 
   it('falls back to defaultRole when user role is whitespace only', () => {
-    const payload = extractJwtRolePayload({role: '   '}, baseRbac);
+    const payload = extractRolePayload({role: '   '}, baseRbac);
     expect(payload).toEqual({role: 'viewer'});
   });
 
   it('falls back to defaultRole when user object is undefined', () => {
-    const payload = extractJwtRolePayload(undefined, baseRbac);
+    const payload = extractRolePayload(undefined, baseRbac);
     expect(payload).toEqual({role: 'viewer'});
   });
 
   it('falls back to defaultRole when roleField is missing from user object', () => {
-    const payload = extractJwtRolePayload(
+    const payload = extractRolePayload(
       {id: 1, email: 'test@example.com'},
       baseRbac,
     );
@@ -97,12 +91,12 @@ describe('extractJwtRolePayload', () => {
   });
 
   it('falls back to defaultRole when user role is an empty array', () => {
-    const payload = extractJwtRolePayload({role: []}, baseRbac);
+    const payload = extractRolePayload({role: []}, baseRbac);
     expect(payload).toEqual({role: 'viewer'});
   });
 
   it('falls back to defaultRole when user role is an empty JSON array', () => {
-    const payload = extractJwtRolePayload({role: '[]'}, baseRbac);
+    const payload = extractRolePayload({role: '[]'}, baseRbac);
     expect(payload).toEqual({role: 'viewer'});
   });
 
@@ -111,7 +105,7 @@ describe('extractJwtRolePayload', () => {
       ...baseRbac,
       defaultRole: undefined,
     };
-    const payload = extractJwtRolePayload({role: []}, noDefaultRbac);
+    const payload = extractRolePayload({role: []}, noDefaultRbac);
     expect(payload).toEqual({roles: []});
   });
 
@@ -120,7 +114,7 @@ describe('extractJwtRolePayload', () => {
       ...baseRbac,
       defaultRole: undefined,
     };
-    const payload = extractJwtRolePayload({role: '[]'}, noDefaultRbac);
+    const payload = extractRolePayload({role: '[]'}, noDefaultRbac);
     expect(payload).toEqual({roles: []});
   });
 
@@ -129,7 +123,7 @@ describe('extractJwtRolePayload', () => {
       ...baseRbac,
       defaultRole: undefined,
     };
-    const payload = extractJwtRolePayload({role: null}, noDefaultRbac);
+    const payload = extractRolePayload({role: null}, noDefaultRbac);
     expect(payload).toEqual({});
   });
 
@@ -138,7 +132,7 @@ describe('extractJwtRolePayload', () => {
       ...baseRbac,
       roleField: 'user_role',
     };
-    const payload = extractJwtRolePayload({user_role: 'admin'}, customRoleRbac);
+    const payload = extractRolePayload({user_role: 'admin'}, customRoleRbac);
     expect(payload).toEqual({role: 'admin'});
   });
 });

@@ -4,7 +4,11 @@ import {AuthenticationConfig, ModelConfig} from '@/interfaces/config';
 
 import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 // Model with a unique (primaryKey) field — returns single record
 const uniqueFieldModel: Record<string, ModelConfig> = {
@@ -681,7 +685,10 @@ describe('test index-route api', () => {
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'GET',

@@ -3,7 +3,11 @@ import {describe, expect, test} from 'vitest';
 import {AuthenticationConfig} from '@/interfaces/config';
 
 import {betterAuthConfig} from '@tests/helpers/auth-config';
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 describe('test custom-endpoints api', () => {
   const customEndpoints = {
@@ -309,7 +313,10 @@ describe('test custom-endpoints api', () => {
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'GET',
@@ -339,11 +346,16 @@ describe('test custom-endpoints api', () => {
         apiKeyAuthConfig,
       );
 
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
+
       const response = await fastify.inject({
         method: 'GET',
         url: '/v1/custom-endpoints/search-users',
         headers: {
-          'x-api-key': 'test-key-123',
+          authorization: `Bearer ${token}`,
         },
         query: {status: 'active', minAge: '18'},
       });

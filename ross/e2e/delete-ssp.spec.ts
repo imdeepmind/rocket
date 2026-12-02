@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 
 import {AppConfigInput} from '@/interfaces/config';
 
-import {createE2EServer, E2EServer} from './helpers/server';
+import {createE2EServer, E2EServer, stubE2ESession} from './helpers/server';
 
 const deleteSspE2EConfig: AppConfigInput = {
   application: {
@@ -120,8 +120,14 @@ test.describe
   test.beforeAll(async () => {
     server = await createE2EServer(deleteSspE2EConfig);
 
-    user1Token = server.app.jwt.sign({id: 1, email: 'user1@example.com'});
-    user2Token = server.app.jwt.sign({id: 2, email: 'user2@example.com'});
+    user1Token = stubE2ESession(server.app, {
+      id: 1,
+      email: 'user1@example.com',
+    });
+    user2Token = stubE2ESession(server.app, {
+      id: 2,
+      email: 'user2@example.com',
+    });
   });
 
   test.afterAll(async () => {

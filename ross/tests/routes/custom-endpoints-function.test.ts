@@ -31,7 +31,11 @@ import {
 
 import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgQueryMock} from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 describe('Custom Function Endpoints Runtime & Execution', () => {
   let tempDir: string;
@@ -578,7 +582,7 @@ describe('Custom Function Endpoints Runtime & Execution', () => {
         rowCount: 0,
       });
 
-      const token = authApp.jwt.sign({
+      const token = mockAuthSession(authApp, {
         id: 'usr_123',
         email: 'user@example.com',
       });

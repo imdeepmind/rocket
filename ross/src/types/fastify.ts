@@ -1,4 +1,3 @@
-import '@fastify/jwt';
 import 'fastify';
 
 import {RossAuth} from '@/lib/auth/better-auth';
@@ -7,17 +6,15 @@ import {StructuredResponse} from '@/interfaces';
 import {ResolvedAppConfig} from '@/interfaces/config';
 import {DatabaseQuery} from '@/interfaces/database';
 
-declare module '@fastify/jwt' {
-  interface FastifyJWT {
-    user: {
-      id: string;
-      email: string | null;
-      providerId?: string | null;
-      role?: string;
-      roles?: string[];
-      [key: string]: unknown;
-    };
-  }
+export interface AuthenticatedUser {
+  id: string;
+  email: string | null;
+  name?: string;
+  image?: string | null;
+  emailVerified?: boolean;
+  role?: string;
+  roles?: string[];
+  [key: string]: unknown;
 }
 
 declare module 'fastify' {
@@ -27,6 +24,7 @@ declare module 'fastify' {
 
   interface FastifyRequest {
     authenticate: () => Promise<void>;
+    user?: AuthenticatedUser;
   }
 
   interface FastifyInstance {
@@ -38,7 +36,6 @@ declare module 'fastify' {
       data: T,
     ) => StructuredResponse<T>;
     cache: import('@/interfaces/cache').ICache;
-    jwt: import('@fastify/jwt').JWT;
     appConfig: ResolvedAppConfig;
     callWebhook: (
       trigger: 'request' | 'response',
