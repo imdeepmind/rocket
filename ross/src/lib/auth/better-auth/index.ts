@@ -1,3 +1,4 @@
+import {apiKey} from '@better-auth/api-key';
 import {betterAuth} from 'better-auth';
 import {drizzleAdapter} from 'better-auth/adapters/drizzle';
 import {bearer} from 'better-auth/plugins/bearer';
@@ -77,6 +78,9 @@ export function createAuth(fastify: FastifyInstance) {
     authentication.delivery === 'both';
 
   const mfaConfig = authentication.enabled ? authentication.mfa : undefined;
+  const apiKeyConfig = authentication.enabled
+    ? authentication.apiKey
+    : undefined;
   const appName = fastify.appConfig.application.name;
 
   const plugins = [
@@ -122,6 +126,48 @@ export function createAuth(fastify: FastifyInstance) {
                   'two-factor authentication',
                 );
               },
+            },
+          }),
+        ]
+      : []),
+    ...(apiKeyConfig?.enabled
+      ? [
+          apiKey({
+            enableSessionForAPIKeys: true,
+            apiKeyHeaders: 'x-api-key',
+            enableMetadata: true,
+            ...(apiKeyConfig.prefix
+              ? {defaultPrefix: apiKeyConfig.prefix}
+              : {}),
+            keyExpiration: {
+              minExpiresIn: 0,
+              ...(apiKeyConfig.defaultExpiresIn
+                ? {
+                    defaultExpiresIn: Math.floor(
+                      parseDuration(apiKeyConfig.defaultExpiresIn) / 1000,
+                    ),
+                  }
+                : {}),
+            },
+          }),
+        ]
+      : []),
+    ...(apiKeyConfig?.enabled
+      ? [
+          apiKey({
+            enableSessionForAPIKeys: true,
+            apiKeyHeaders: 'x-api-key',
+            enableMetadata: true,
+            ...(apiKeyConfig.prefix ? {defaultPrefix: apiKeyConfig.prefix} : {}),
+            keyExpiration: {
+              minExpiresIn: 0,
+              ...(apiKeyConfig.defaultExpiresIn
+                ? {
+                    defaultExpiresIn: Math.floor(
+                      parseDuration(apiKeyConfig.defaultExpiresIn) / 1000,
+                    ),
+                  }
+                : {}),
             },
           }),
         ]

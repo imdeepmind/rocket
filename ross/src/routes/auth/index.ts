@@ -1,5 +1,10 @@
 import {FastifyInstance} from 'fastify';
 
+import {registerApiKeysCreateRoute} from '@/routes/auth/api-keys-create';
+import {registerApiKeysDeleteRoute} from '@/routes/auth/api-keys-delete';
+import {registerApiKeysGetRoute} from '@/routes/auth/api-keys-get';
+import {registerApiKeysListRoute} from '@/routes/auth/api-keys-list';
+import {registerApiKeysUpdateRoute} from '@/routes/auth/api-keys-update';
 import {registerEmailChangeConfirmRoute} from '@/routes/auth/email-change-confirm';
 import {registerEmailChangeRequestRoute} from '@/routes/auth/email-change-request';
 import {registerLoginRoute} from '@/routes/auth/login';
@@ -71,5 +76,13 @@ export function registerAuthRoutes(
     registerMfaTotpVerifyRoute(app, config);
     registerMfaBackupCodesGenerateRoute(app, config);
     registerMfaBackupCodesVerifyRoute(app, config);
+  }
+
+  if (config.authentication.apiKey.enabled) {
+    registerApiKeysCreateRoute(app, config);
+    registerApiKeysListRoute(app, config);
+    registerApiKeysGetRoute(app, config);
+    registerApiKeysUpdateRoute(app, config);
+    registerApiKeysDeleteRoute(app, config);
   }
 }

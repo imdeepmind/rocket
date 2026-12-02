@@ -70,6 +70,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-ses": "^3.1169.0",
+    "@better-auth/api-key": "^1.7.29",
     "@fastify/cookie": "^11.1.5",
     "@fastify/cors": "^11.4.1",
     "@fastify/formbody": "^9.0.2",
