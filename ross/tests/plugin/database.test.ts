@@ -3,6 +3,8 @@ import {describe, expect, test, vi} from 'vitest';
 
 import databasePlugin from '@/plugin/database';
 
+import {resolveModel} from '@/lib/config/resolve';
+
 import {DatabaseConfig, ResolvedAppConfig} from '@/interfaces/config';
 
 import {mysqlConfig, pgConfig, sqliteConfig} from '@tests/helpers/test-app';
@@ -64,6 +66,29 @@ describe('database plugin', () => {
       await fastify.ready();
 
       expect(fastify.hasDecorator('db')).toBe(true);
+      expect(fastify.db.builder).toBeDefined();
+      expect(fastify.db.tables).toEqual({});
+      await fastify.close();
+    });
+
+    test('exposes generated Drizzle tables on app.db.tables', async () => {
+      const fastify = buildApp(pgConfig);
+      fastify.appConfig.data = {
+        models: {
+          items: resolveModel({
+            timestamps: false,
+            fields: {
+              id: {type: 'integer', primaryKey: true},
+              name: {type: 'string', nullable: false},
+            },
+          }),
+        },
+      };
+      await fastify.register(databasePlugin);
+      await fastify.ready();
+
+      expect(fastify.db.builder).toBeDefined();
+      expect(fastify.db.tables.items).toBeDefined();
       await fastify.close();
     });
 
@@ -260,6 +285,29 @@ describe('database plugin', () => {
       await fastify.ready();
 
       expect(fastify.hasDecorator('db')).toBe(true);
+      expect(fastify.db.builder).toBeDefined();
+      expect(fastify.db.tables).toEqual({});
+      await fastify.close();
+    });
+
+    test('exposes generated Drizzle tables on app.db.tables', async () => {
+      const fastify = buildApp(pgConfig);
+      fastify.appConfig.data = {
+        models: {
+          items: resolveModel({
+            timestamps: false,
+            fields: {
+              id: {type: 'integer', primaryKey: true},
+              name: {type: 'string', nullable: false},
+            },
+          }),
+        },
+      };
+      await fastify.register(databasePlugin);
+      await fastify.ready();
+
+      expect(fastify.db.builder).toBeDefined();
+      expect(fastify.db.tables.items).toBeDefined();
       await fastify.close();
     });
 
@@ -607,6 +655,29 @@ describe('database plugin', () => {
       await fastify.ready();
 
       expect(fastify.hasDecorator('db')).toBe(true);
+      expect(fastify.db.builder).toBeDefined();
+      expect(fastify.db.tables).toEqual({});
+      await fastify.close();
+    });
+
+    test('exposes generated Drizzle tables on app.db.tables', async () => {
+      const fastify = buildApp(pgConfig);
+      fastify.appConfig.data = {
+        models: {
+          items: resolveModel({
+            timestamps: false,
+            fields: {
+              id: {type: 'integer', primaryKey: true},
+              name: {type: 'string', nullable: false},
+            },
+          }),
+        },
+      };
+      await fastify.register(databasePlugin);
+      await fastify.ready();
+
+      expect(fastify.db.builder).toBeDefined();
+      expect(fastify.db.tables.items).toBeDefined();
       await fastify.close();
     });
 
