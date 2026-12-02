@@ -63,6 +63,9 @@ export function createAuth(fastify: FastifyInstance) {
           emailOTP({
             overrideDefaultEmailVerification: true,
             sendVerificationOnSignUp: true,
+            changeEmail: {
+              enabled: true,
+            },
             expiresIn: Math.floor(
               parseDuration(emailAndPasswordConfig.otpExpiresIn) / 1000,
             ),

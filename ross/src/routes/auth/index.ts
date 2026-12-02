@@ -1,8 +1,14 @@
 import {FastifyInstance} from 'fastify';
 
+import {registerEmailChangeConfirmRoute} from '@/routes/auth/email-change-confirm';
+import {registerEmailChangeRequestRoute} from '@/routes/auth/email-change-request';
 import {registerLoginRoute} from '@/routes/auth/login';
 import {registerLogoutRoute} from '@/routes/auth/logout';
 import {registerMeRoute} from '@/routes/auth/me';
+import {registerPasswordChangeRoute} from '@/routes/auth/password-change';
+import {registerPasswordForgotRoute} from '@/routes/auth/password-forgot';
+import {registerPasswordResetRoute} from '@/routes/auth/password-reset';
+import {registerPasswordVerifyRoute} from '@/routes/auth/password-verify';
 import {registerRegisterRoute} from '@/routes/auth/register';
 import {registerVerifyEmailRoute} from '@/routes/auth/verify-email';
 import {registerVerifyEmailSendRoute} from '@/routes/auth/verify-email-send';
@@ -28,5 +34,11 @@ export function registerAuthRoutes(
     registerLoginRoute(app, config);
     registerVerifyEmailSendRoute(app, config);
     registerVerifyEmailRoute(app, config);
+    registerPasswordForgotRoute(app, config);
+    registerPasswordResetRoute(app, config);
+    registerPasswordChangeRoute(app, config);
+    registerPasswordVerifyRoute(app, config);
+    registerEmailChangeRequestRoute(app, config);
+    registerEmailChangeConfirmRoute(app, config);
   }
 }
