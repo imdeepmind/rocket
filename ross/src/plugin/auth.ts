@@ -4,6 +4,8 @@ import fastifyJwt from '@fastify/jwt';
 import {FastifyInstance, FastifyRequest} from 'fastify';
 import fp from 'fastify-plugin';
 
+import {createAuth} from '@/lib/auth/better-auth';
+
 export default fp(
   async (fastify: FastifyInstance) => {
     const {authentication} = fastify.appConfig;
@@ -20,6 +22,10 @@ export default fp(
         throw new Error('Authentication is not enabled');
       });
       return;
+    }
+
+    if (fastify.db) {
+      fastify.decorate('auth', createAuth(fastify));
     }
 
     const apiKey = authentication.providers.find(

@@ -1,6 +1,8 @@
 import '@fastify/jwt';
 import 'fastify';
 
+import {RossAuth} from '@/lib/auth/better-auth';
+
 import {StructuredResponse} from '@/interfaces';
 import {ResolvedAppConfig} from '@/interfaces/config';
 import {DatabaseQuery} from '@/interfaces/database';
@@ -29,6 +31,7 @@ declare module 'fastify' {
 
   interface FastifyInstance {
     db: DatabaseQuery;
+    auth?: RossAuth;
     buildResponse: <T = unknown>(
       code: number,
       message: string,

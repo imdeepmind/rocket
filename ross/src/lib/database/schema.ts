@@ -140,8 +140,10 @@ function buildSqliteColumn(
   let col: SQLiteColumnBuilder;
   switch (field.type) {
     case 'integer':
-    case 'boolean':
       col = sqliteInteger(name);
+      break;
+    case 'boolean':
+      col = sqliteInteger(name, {mode: 'boolean'});
       break;
     case 'datetime':
       col = sqliteInteger(name, {mode: 'timestamp'});

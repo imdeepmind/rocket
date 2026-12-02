@@ -1,0 +1,122 @@
+import Fastify from 'fastify';
+import {afterEach, describe, expect, it} from 'vitest';
+
+import authPlugin from '@/plugin/auth';
+import databasePlugin from '@/plugin/database';
+
+import {createAuth, mapEngineToDrizzleProvider} from '@/lib/auth/better-auth';
+
+import {ResolvedAppConfig} from '@/interfaces/config';
+
+import {pgConfig, sqliteConfig} from '@tests/helpers/test-app';
+
+function buildAppConfig(
+  overrides?: Partial<ResolvedAppConfig>,
+): ResolvedAppConfig {
+  return {
+    application: {name: 'test', logLevel: 'error'},
+    docs: {
+      openapi: {
+        enabled: false,
+        path: '/docs',
+        info: {title: 'Test', description: 'Test', version: '1.0.0'},
+      },
+    },
+    infrastructure: {
+      database: sqliteConfig,
+      cache: {engine: 'memory'},
+    },
+    data: {models: {}},
+    apis: {},
+    customEndpoints: {},
+    authentication: {
+      enabled: true,
+      jwtSecret: 'test-better-auth-secret-minimum-32-chars!!',
+      accessTokenExpiration: '15m',
+      refreshTokenExpiration: '7d',
+      sessionStorage: 'db',
+      providers: [],
+    },
+    integrations: {},
+    apiVariants: {},
+    rbac: {},
+    ...overrides,
+  } as ResolvedAppConfig;
+}
+
+describe('better-auth core bootstrap', () => {
+  const originalBaseUrl = process.env.BETTER_AUTH_URL;
+
+  afterEach(() => {
+    if (originalBaseUrl === undefined) {
+      delete process.env.BETTER_AUTH_URL;
+    } else {
+      process.env.BETTER_AUTH_URL = originalBaseUrl;
+    }
+  });
+
+  it('maps ross database engines to Drizzle adapter providers', () => {
+    expect(mapEngineToDrizzleProvider('postgres')).toBe('pg');
+    expect(mapEngineToDrizzleProvider('mysql')).toBe('mysql');
+    expect(mapEngineToDrizzleProvider('sqlite')).toBe('sqlite');
+  });
+
+  it('uses configured jwtSecret and env BETTER_AUTH_URL when provided', async () => {
+    process.env.BETTER_AUTH_URL = 'https://auth.example.com';
+    const app = Fastify();
+    app.appConfig = buildAppConfig();
+    await app.register(databasePlugin);
+
+    const auth = createAuth(app);
+    expect(auth.options.secret).toBe(
+      'test-better-auth-secret-minimum-32-chars!!',
+    );
+    expect(auth.options.baseURL).toBe('https://auth.example.com');
+
+    await app.close();
+  });
+
+  it('falls back to default dev secret and localhost baseURL when unset', async () => {
+    delete process.env.BETTER_AUTH_URL;
+    const app = Fastify();
+    app.appConfig = buildAppConfig({
+      infrastructure: {
+        database: pgConfig,
+        cache: {engine: 'memory'},
+      } as unknown as ResolvedAppConfig['infrastructure'],
+      authentication: {enabled: false},
+    });
+    await app.register(databasePlugin);
+
+    const auth = createAuth(app);
+    expect(auth.options.secret).toBe(
+      'ross-dev-better-auth-secret-change-in-production',
+    );
+    expect(auth.options.baseURL).toBe('http://localhost:3000');
+
+    await app.close();
+  });
+
+  it('decorates fastify.auth only when authentication.enabled is true', async () => {
+    const enabledApp = Fastify();
+    enabledApp.appConfig = buildAppConfig();
+    await enabledApp.register(databasePlugin);
+    await enabledApp.register(authPlugin);
+    await enabledApp.ready();
+
+    expect(enabledApp.auth).toBeDefined();
+    expect(typeof enabledApp.auth?.api.getSession).toBe('function');
+    await enabledApp.close();
+
+    const disabledApp = Fastify();
+    disabledApp.appConfig = buildAppConfig({
+      authentication: {enabled: false},
+    });
+    await disabledApp.register(databasePlugin);
+    await disabledApp.register(authPlugin);
+    await disabledApp.ready();
+
+    expect(disabledApp.auth).toBeUndefined();
+    await disabledApp.close();
+  });
+});

@@ -156,8 +156,8 @@ describe('migrateDatabase', () => {
     await runMigrate(config);
 
     expect(pushMysqlSchema).toHaveBeenCalledTimes(1);
-    const [imports, mysqlAdapter, dbName] = vi.mocked(pushMysqlSchema).mock
-      .calls[0];
+    const [imports, mysqlAdapter, dbName] =
+      vi.mocked(pushMysqlSchema).mock.calls[0];
     expect(imports).toHaveProperty('items');
     expect(dbName).toBe('app_db');
 
