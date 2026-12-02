@@ -1,5 +1,8 @@
 import {FastifyInstance} from 'fastify';
 
+import {registerAccountsLinkRoute} from '@/routes/auth/accounts-link';
+import {registerAccountsListRoute} from '@/routes/auth/accounts-list';
+import {registerAccountsUnlinkRoute} from '@/routes/auth/accounts-unlink';
 import {registerApiKeysCreateRoute} from '@/routes/auth/api-keys-create';
 import {registerApiKeysDeleteRoute} from '@/routes/auth/api-keys-delete';
 import {registerApiKeysGetRoute} from '@/routes/auth/api-keys-get';
@@ -29,6 +32,8 @@ import {registerSessionsListRoute} from '@/routes/auth/sessions-list';
 import {registerSessionsRevokeRoute} from '@/routes/auth/sessions-revoke';
 import {registerSessionsRevokeAllRoute} from '@/routes/auth/sessions-revoke-all';
 import {registerSessionsRevokeOthersRoute} from '@/routes/auth/sessions-revoke-others';
+import {registerSsoCallbackRoute} from '@/routes/auth/sso-callback';
+import {registerSsoSignInRoute} from '@/routes/auth/sso-sign-in';
 import {registerVerifyEmailRoute} from '@/routes/auth/verify-email';
 import {registerVerifyEmailSendRoute} from '@/routes/auth/verify-email-send';
 
@@ -53,6 +58,9 @@ export function registerAuthRoutes(
   registerSessionsRevokeRoute(app, config);
   registerSessionsRevokeAllRoute(app, config);
   registerSessionsRevokeOthersRoute(app, config);
+  registerAccountsListRoute(app, config);
+  registerAccountsLinkRoute(app, config);
+  registerAccountsUnlinkRoute(app, config);
 
   if (config.authentication.providers.emailAndPassword.enabled) {
     registerRegisterRoute(app, config);
@@ -84,5 +92,10 @@ export function registerAuthRoutes(
     registerApiKeysGetRoute(app, config);
     registerApiKeysUpdateRoute(app, config);
     registerApiKeysDeleteRoute(app, config);
+  }
+
+  if (Object.keys(config.authentication.providers.social).length > 0) {
+    registerSsoSignInRoute(app, config);
+    registerSsoCallbackRoute(app, config);
   }
 }

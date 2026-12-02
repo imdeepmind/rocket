@@ -1,5 +1,5 @@
 import {apiKey} from '@better-auth/api-key';
-import {betterAuth} from 'better-auth';
+import {betterAuth, BetterAuthOptions} from 'better-auth';
 import {drizzleAdapter} from 'better-auth/adapters/drizzle';
 import {bearer} from 'better-auth/plugins/bearer';
 import {emailOTP} from 'better-auth/plugins/email-otp';
@@ -152,33 +152,51 @@ export function createAuth(fastify: FastifyInstance) {
           }),
         ]
       : []),
-    ...(apiKeyConfig?.enabled
-      ? [
-          apiKey({
-            enableSessionForAPIKeys: true,
-            apiKeyHeaders: 'x-api-key',
-            enableMetadata: true,
-            ...(apiKeyConfig.prefix ? {defaultPrefix: apiKeyConfig.prefix} : {}),
-            keyExpiration: {
-              minExpiresIn: 0,
-              ...(apiKeyConfig.defaultExpiresIn
-                ? {
-                    defaultExpiresIn: Math.floor(
-                      parseDuration(apiKeyConfig.defaultExpiresIn) / 1000,
-                    ),
-                  }
-                : {}),
-            },
-          }),
-        ]
-      : []),
   ];
+
+  const normalizedBaseURL = baseURL.replace(/\/+$/, '');
+  const socialEntries =
+    authentication.enabled && authentication.providers?.social
+      ? Object.entries(authentication.providers.social)
+      : [];
+  const socialProviders =
+    socialEntries.length > 0
+      ? (Object.fromEntries(
+          socialEntries.map(([provider, cfg]) => [
+            provider,
+            {
+              clientId: cfg.clientId,
+              clientSecret: cfg.clientSecret,
+              ...(cfg.scopes.length > 0 ? {scope: cfg.scopes} : {}),
+              redirectURI: `${normalizedBaseURL}/api/auth/sso/callback/${provider}`,
+            },
+          ]),
+        ) as BetterAuthOptions['socialProviders'])
+      : undefined;
+
+  const cookieConfig = authentication.enabled
+    ? authentication.session?.cookie
+    : undefined;
 
   return betterAuth({
     appName,
     secret,
     baseURL,
     ...(trustedOrigins && trustedOrigins.length > 0 ? {trustedOrigins} : {}),
+    ...(socialProviders ? {socialProviders} : {}),
+    ...(cookieConfig
+      ? {
+          advanced: {
+            ...(cookieConfig.prefix ? {cookiePrefix: cookieConfig.prefix} : {}),
+            defaultCookieAttributes: {
+              secure: cookieConfig.secure,
+              httpOnly: cookieConfig.httpOnly,
+              sameSite: cookieConfig.sameSite,
+              ...(cookieConfig.domain ? {domain: cookieConfig.domain} : {}),
+            },
+          },
+        }
+      : {}),
     database: drizzleAdapter(fastify.db.builder, {
       provider: mapEngineToDrizzleProvider(engine),
       schema: fastify.db.tables,
