@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 
 import {AppConfigInput} from '@/interfaces/config';
 
-import {hash} from '@/utils/hash';
+import {sha256} from '@/utils/hash';
 
 import {createE2EServer, E2EServer, stubE2ESession} from './helpers/server';
 
@@ -232,8 +232,8 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
   test.beforeAll(async () => {
     server = await createE2EServer(rbacE2EConfig);
 
-    // Seed test users with bcrypt-hashed passwords
-    const passwordHash = await hash('Password123!');
+    // Seed test users with hashed passwords
+    const passwordHash = sha256('Password123!');
     await server.app.db.query(
       'INSERT INTO users (id, email, password, role) VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)',
       [
@@ -965,7 +965,7 @@ test.describe
   test.beforeAll(async () => {
     disabledServer = await createE2EServer(disabledRbacConfig);
 
-    const passwordHash = await hash('Password123!');
+    const passwordHash = sha256('Password123!');
     await disabledServer.app.db.query(
       'INSERT INTO users (id, email, password) VALUES (?, ?, ?)',
       [1, 'plainuser@example.com', passwordHash],

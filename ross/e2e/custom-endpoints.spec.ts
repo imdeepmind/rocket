@@ -6,7 +6,7 @@ import {buildFunctions} from '@/lib/functions/builder';
 
 import {AppConfig, AppConfigInput} from '@/interfaces/config';
 
-import {hash} from '@/utils/hash';
+import {sha256} from '@/utils/hash';
 
 import {createE2EServer, E2EServer} from './helpers/server';
 
@@ -349,7 +349,7 @@ test.describe('Custom Endpoints E2E Suite (SQL & Functions)', () => {
     server = await createE2EServer(customEndpointsE2EConfig);
 
     // 3. Seed users, projects, and tasks
-    const passwordHash = await hash('Password123!');
+    const passwordHash = sha256('Password123!');
     await server.app.db.query(
       'INSERT INTO users (id, email, password, role) VALUES (?, ?, ?, ?), (?, ?, ?, ?)',
       [
