@@ -9,27 +9,7 @@ import {
   ResolvedAppConfig,
 } from '@/interfaces/config';
 
-const upAuthAuthentication = {
-  enabled: true as const,
-  jwtSecret: 'this-is-a-long-enough-secret-key-for-testing',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth' as const,
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
-};
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 
 const baseInput = (
   apis: AppConfigInput['apis'] = {},
@@ -40,8 +20,7 @@ const baseInput = (
     models: {
       users: {
         fields: {
-          id: {type: 'integer', primaryKey: true},
-          email: {type: 'string', apis: ['search'], aggregations: ['count']},
+          bio: {type: 'string', apis: ['search'], aggregations: ['count']},
         },
       },
       posts: {
@@ -52,7 +31,7 @@ const baseInput = (
       },
     },
   },
-  authentication: upAuthAuthentication,
+  authentication: betterAuthConfig,
   apis,
   apiVariants,
 });
@@ -70,7 +49,6 @@ const rbacBaseInput = (
   ...baseInput(apis, apiVariants),
   rbac: {
     enabled: true,
-    modelName: 'users',
     roleField: 'role',
     defaultRole: 'viewer',
     roles: {
@@ -172,7 +150,7 @@ describe('resolveApiPolicy', () => {
     ).toBe(true);
   });
 
-  test('non-CRUD modules stay enabled for the auth user model', () => {
+  test('non-model modules stay enabled for the auth user model while aggregate follows disableModelAPIs', () => {
     const config = resolve();
 
     expect(
@@ -181,7 +159,7 @@ describe('resolveApiPolicy', () => {
     expect(
       resolveApiPolicy(config, 'aggregate.v1.users.email.getAggregation')
         .enabled,
-    ).toBe(true);
+    ).toBe(false);
   });
 
   test('variant inherits scalar fields from the base override', () => {
@@ -356,7 +334,6 @@ describe('resolveApiPolicy', () => {
         },
         rbac: {
           enabled: true,
-          modelName: 'users',
           roleField: 'role',
           defaultRole: 'viewer',
           roles: {
@@ -547,31 +524,16 @@ describe('getApiRouteTargets', () => {
   });
 });
 
-test('getAuthModel tolerates a config without a userModel', () => {
-  const config = {
-    application: {
-      name: 'x',
-      logLevel: 'info',
-      dangerouslyOverrideDefaultVariant: 'v1',
-    },
-    apis: {},
-    authentication: {
-      enabled: true,
-      accessTokenExpiration: '15m',
-      refreshTokenExpiration: '7d',
-      sessionStorage: 'db',
-      providers: [
-        {
-          type: 'sso',
-          name: 'google',
-          protocol: 'oidc',
-          config: {fields: {providerIdField: 'provider_id'}},
-        },
-      ],
-    },
-  } as unknown as ResolvedAppConfig;
+test('resolveApiPolicy handles internal auth models as hard-blocked', () => {
+  const config = resolve();
 
-  const policy = resolveApiPolicy(config, 'model.v1.users.unknown.getAll');
-
-  expect(policy.enabled).toBe(true);
+  expect(resolveApiPolicy(config, 'model.v1.sessions.unknown.getAll').enabled).toBe(
+    false,
+  );
+  expect(resolveApiPolicy(config, 'model.v1.accounts.unknown.getAll').enabled).toBe(
+    false,
+  );
+  expect(
+    resolveApiPolicy(config, 'model.v1.verifications.unknown.getAll').enabled,
+  ).toBe(false);
 });

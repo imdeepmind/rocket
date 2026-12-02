@@ -1,7 +1,14 @@
 import {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 
+import {
+  AUTH_USER_MODEL,
+  getProtectedUserWriteFields,
+} from '@/lib/auth/better-auth/models';
 import {getApiRouteTargets, ResolvedApiPolicy} from '@/lib/config/api';
-import {stripManagedTimestampProperties} from '@/lib/schema/body';
+import {
+  buildProtectedFieldsPreValidation,
+  stripSchemaProperties,
+} from '@/lib/schema/body';
 import {isManagedTimestampField} from '@/lib/schema/fields';
 import {normalizeSchemaForAjv} from '@/lib/schema/normalize';
 import {buildAllQueryProperties} from '@/lib/schema/query';
@@ -79,11 +86,22 @@ function registerEditEndpoint(
     ? {}
     : buildAllQueryProperties(model, effectiveQueries, policy.bypassSecret);
 
+  const protectedFields =
+    modelName === AUTH_USER_MODEL && config.authentication.enabled
+      ? getProtectedUserWriteFields(config)
+      : undefined;
+
   const bodyProperties: Record<string, object> = {};
   const allBodyFieldNames: string[] = [];
 
   for (const [otherName, otherField] of Object.entries(model.fields)) {
-    if (otherName === fieldName || isManagedTimestampField(otherName)) continue;
+    if (
+      otherName === fieldName ||
+      isManagedTimestampField(otherName) ||
+      protectedFields?.has(otherName)
+    ) {
+      continue;
+    }
     bodyProperties[otherName] = {
       ...mapDataTypeToJsonSchema(otherField.type),
       ...(otherField.type === 'enum' && otherField.values
@@ -103,7 +121,12 @@ function registerEditEndpoint(
 
     if (model.validation) {
       finalBodySchema = normalizeSchemaForAjv(model.validation);
-      stripManagedTimestampProperties(finalBodySchema);
+      stripSchemaProperties(
+        finalBodySchema,
+        protectedFields
+          ? [...protectedFields, 'created_at', 'updated_at']
+          : ['created_at', 'updated_at'],
+      );
       if (method === 'PATCH') {
         delete finalBodySchema.required;
       }
@@ -266,18 +289,22 @@ function registerEditEndpoint(
   };
 
   const basePath = `/${variant}/${modelName}/${fieldName}/:${fieldName}`;
+  const authPreValidation = buildPreValidation(
+    app,
+    config,
+    policy.authorization,
+    policy.roles,
+  );
+  const preValidation = protectedFields
+    ? [authPreValidation, buildProtectedFieldsPreValidation(app, protectedFields)]
+    : authPreValidation;
 
   app.patch(
     basePath,
     {
       schema: buildRouteSchema('PATCH'),
       config: {apiIdentifier},
-      preValidation: buildPreValidation(
-        app,
-        config,
-        policy.authorization,
-        policy.roles,
-      ),
+      preValidation,
       preHandler: async request => {
         await app.callWebhook('request', request, null);
       },
@@ -293,12 +320,7 @@ function registerEditEndpoint(
     {
       schema: buildRouteSchema('PUT'),
       config: {apiIdentifier},
-      preValidation: buildPreValidation(
-        app,
-        config,
-        policy.authorization,
-        policy.roles,
-      ),
+      preValidation,
       preHandler: async request => {
         await app.callWebhook('request', request, null);
       },

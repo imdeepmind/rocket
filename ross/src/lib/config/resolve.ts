@@ -1,13 +1,17 @@
 import * as path from 'path';
 
+import {
+  buildInjectedAuthModels,
+  getLockedUserFields,
+  RESERVED_AUTH_MODEL_NAMES,
+} from '@/lib/auth/better-auth/models';
+
 import {CLIOptions, HTTPMethod, Mode} from '@/interfaces';
 import {
-  ApiKeyProviderConfig,
   ApisConfig,
   AppConfigInput,
   ApplicationConfigInput,
   AuthenticationConfigInput,
-  AuthProviderInput,
   CacheDbConfig,
   CustomEndpointConfig,
   DocsConfigInput,
@@ -17,11 +21,9 @@ import {
   ModelIndexConfig,
   ModelRelationConfig,
   RbacConfig,
-  ResolvedApiKeyProvider,
   ResolvedAppConfig,
   ResolvedApplicationConfig,
   ResolvedAuthenticationConfig,
-  ResolvedAuthProvider,
   ResolvedDatabaseConfig,
   ResolvedDataConfig,
   ResolvedDocsConfig,
@@ -30,10 +32,6 @@ import {
   ResolvedModelFieldConfig,
   ResolvedModelIndexConfig,
   ResolvedModelRelationConfig,
-  ResolvedOAuth2SsoProvider,
-  ResolvedOidcSsoProvider,
-  ResolvedSamlSsoProvider,
-  ResolvedUpAuthProvider,
   WebhookConfig,
 } from '@/interfaces/config';
 
@@ -96,11 +94,19 @@ export const DEFAULT_DEV_DATABASE = {
 /** Resolved shape used whenever no Redis cache is configured. */
 export const DEFAULT_MEMORY_CACHE = {engine: 'memory'} as const;
 
-export const DEFAULT_ACCESS_TOKEN_EXPIRATION = '15m';
+export const DEFAULT_SESSION_EXPIRES_IN = '7d';
 
-export const DEFAULT_REFRESH_TOKEN_EXPIRATION = '7d';
+export const DEFAULT_SESSION_UPDATE_AGE = '1d';
 
-export const DEFAULT_SESSION_STORAGE = 'db' as const;
+export const DEFAULT_OTP_PERIOD = '5m';
+
+export const DEFAULT_MIN_PASSWORD_LENGTH = 8;
+
+export const DEFAULT_MAX_PASSWORD_LENGTH = 128;
+
+export const DEFAULT_AUTH_RATE_LIMIT_WINDOW = 60;
+
+export const DEFAULT_AUTH_RATE_LIMIT_MAX = 100;
 
 /** Boolean template merged into every resolved model field. */
 export const DEFAULT_MODEL_FIELD = {
@@ -342,6 +348,7 @@ export function resolveModelRelation(
 export function resolveModel(model: ModelConfigInput): ResolvedModelConfig {
   const resolved: ResolvedModelConfig = {
     timestamps: model.timestamps ?? false,
+    disableModelAPIs: model.disableModelAPIs ?? false,
     fields: Object.fromEntries(
       Object.entries(model.fields ?? {}).map(([name, field]) => [
         name,
@@ -369,14 +376,56 @@ export function resolveModel(model: ModelConfigInput): ResolvedModelConfig {
   return resolved;
 }
 
-export function resolveData(data: AppConfigInput['data']): ResolvedDataConfig {
-  return {
-    models: Object.fromEntries(
+export function resolveData(
+  data: AppConfigInput['data'],
+  authentication?: ResolvedAuthenticationConfig,
+  rbac?: RbacConfig,
+): ResolvedDataConfig {
+  const resolvedModels: Record<string, ResolvedModelConfig> =
+    Object.fromEntries(
       Object.entries(data?.models ?? {}).map(([name, model]) => [
         name,
         resolveModel(model),
       ]),
-    ),
+    );
+
+  if (authentication?.enabled) {
+    for (const modelName of Object.keys(resolvedModels)) {
+      if (RESERVED_AUTH_MODEL_NAMES.has(modelName)) {
+        throw new ConfigError(
+          `/data/models/${modelName}: model name "${modelName}" is reserved when authentication is enabled`,
+        );
+      }
+    }
+
+    const rawUserOverride = data?.models?.users;
+    const userOverride = resolvedModels.users;
+    if (userOverride) {
+      if (rawUserOverride?.disableModelAPIs === undefined) {
+        userOverride.disableModelAPIs = true;
+      }
+      const lockedFields = getLockedUserFields(authentication);
+      for (const fieldName of Object.keys(userOverride.fields)) {
+        if (lockedFields.has(fieldName)) {
+          throw new ConfigError(
+            `/data/models/users/fields/${fieldName}: core auth field "${fieldName}" cannot be overridden`,
+          );
+        }
+      }
+    }
+
+    Object.assign(
+      resolvedModels,
+      buildInjectedAuthModels({
+        authentication,
+        rbac,
+        userOverride,
+      }),
+    );
+  }
+
+  return {
+    models: resolvedModels,
   };
 }
 
@@ -391,157 +440,66 @@ export function resolveAuthentication(
     return {...DEFAULT_AUTH_DISABLED};
   }
 
-  const {userModel, providers} = input;
-
-  // Validation reports the precise errors; resolution falls back to "disabled"
-  // so downstream code never observes a half-configured auth engine.
-  if (!providers || providers.length === 0) {
-    return {...DEFAULT_AUTH_DISABLED};
-  }
-
-  const hasIdentityProvider = providers.some(
-    provider => provider.type !== 'api-key',
-  );
-
-  if (hasIdentityProvider && !userModel) {
-    return {...DEFAULT_AUTH_DISABLED};
-  }
+  const emailAndPassword = input.providers?.emailAndPassword;
+  const social = input.providers?.social ?? {};
+  const sessionCookie = input.session?.cookie;
 
   return {
     enabled: true,
-    ...(input.jwtSecret ? {jwtSecret: input.jwtSecret} : {}),
-    accessTokenExpiration:
-      input.accessTokenExpiration ?? DEFAULT_ACCESS_TOKEN_EXPIRATION,
-    refreshTokenExpiration:
-      input.refreshTokenExpiration ?? DEFAULT_REFRESH_TOKEN_EXPIRATION,
-    sessionStorage: input.sessionStorage ?? DEFAULT_SESSION_STORAGE,
-    ...(userModel ? {userModel: {...userModel}} : {}),
-    providers: providers
-      .filter(
-        provider =>
-          provider.type === 'up-auth' ||
-          provider.type === 'api-key' ||
-          provider.type === 'sso',
-      )
-      .map(resolveAuthProvider),
-  };
-}
-
-function resolveAuthProvider(
-  provider: AuthProviderInput,
-): ResolvedAuthProvider {
-  switch (provider.type) {
-    case 'up-auth':
-      return resolveUpAuthProvider(provider);
-    case 'api-key':
-      return resolveApiKeyProvider(provider);
-    case 'sso':
-      return resolveSsoProvider(provider);
-  }
-}
-
-function resolveUpAuthProvider(
-  provider: Extract<AuthProviderInput, {type: 'up-auth'}>,
-): ResolvedUpAuthProvider {
-  return {
-    type: 'up-auth',
-    config: {
-      fields: {...provider.config.fields},
-      mfaRequired: provider.config.mfaRequired ?? false,
+    secret: input.secret ?? '',
+    baseURL: input.baseURL ?? '',
+    trustedOrigins: input.trustedOrigins ? [...input.trustedOrigins] : [],
+    delivery: input.delivery ?? 'cookie',
+    session: {
+      expiresIn: input.session?.expiresIn ?? DEFAULT_SESSION_EXPIRES_IN,
+      updateAge: input.session?.updateAge ?? DEFAULT_SESSION_UPDATE_AGE,
+      storeInDatabase: input.session?.storeInDatabase ?? true,
+      cookie: {
+        ...(sessionCookie?.prefix ? {prefix: sessionCookie.prefix} : {}),
+        secure: sessionCookie?.secure ?? false,
+        httpOnly: sessionCookie?.httpOnly ?? true,
+        sameSite: sessionCookie?.sameSite ?? 'lax',
+        ...(sessionCookie?.domain ? {domain: sessionCookie.domain} : {}),
+      },
     },
-  };
-}
-
-function resolveApiKeyProvider(
-  provider: Extract<AuthProviderInput, {type: 'api-key'}>,
-): ResolvedApiKeyProvider {
-  return {
-    type: 'api-key',
-    config: {...provider.config} as ApiKeyProviderConfig,
-  };
-}
-
-function resolveSsoBase(
-  provider: Extract<AuthProviderInput, {type: 'sso'}>,
-): Pick<
-  ResolvedOAuth2SsoProvider['config'],
-  | 'fields'
-  | 'attributeMapping'
-  | 'scopes'
-  | 'callbackUrl'
-  | 'redirectUrl'
-  | 'failureRedirectUrl'
-> {
-  return {
-    fields: {...provider.config.fields},
-    attributeMapping: {...(provider.config.attributeMapping ?? {})},
-    scopes: [...(provider.config.scopes ?? [])],
-    ...(provider.config.callbackUrl
-      ? {callbackUrl: provider.config.callbackUrl}
-      : {}),
-    ...(provider.config.redirectUrl
-      ? {redirectUrl: provider.config.redirectUrl}
-      : {}),
-    ...(provider.config.failureRedirectUrl
-      ? {failureRedirectUrl: provider.config.failureRedirectUrl}
-      : {}),
-  };
-}
-
-function resolveSsoProvider(
-  provider: Extract<AuthProviderInput, {type: 'sso'}>,
-):
-  | ResolvedOAuth2SsoProvider
-  | ResolvedOidcSsoProvider
-  | ResolvedSamlSsoProvider {
-  const base = resolveSsoBase(provider);
-
-  if (provider.protocol === 'oauth2') {
-    return {
-      type: 'sso',
-      name: provider.name,
-      protocol: 'oauth2',
-      config: {
-        ...base,
-        authorizeUrl: provider.config.authorizeUrl,
-        tokenUrl: provider.config.tokenUrl,
-        ...(provider.config.userInfoUrl
-          ? {userInfoUrl: provider.config.userInfoUrl}
-          : {}),
-        ...(provider.config.idClaim ? {idClaim: provider.config.idClaim} : {}),
-        clientId: provider.config.clientId,
-        clientSecret: provider.config.clientSecret,
+    providers: {
+      emailAndPassword: {
+        enabled: emailAndPassword?.enabled ?? true,
+        requireEmailVerification:
+          emailAndPassword?.requireEmailVerification ?? true,
+        minPasswordLength:
+          emailAndPassword?.minPasswordLength ?? DEFAULT_MIN_PASSWORD_LENGTH,
+        maxPasswordLength:
+          emailAndPassword?.maxPasswordLength ?? DEFAULT_MAX_PASSWORD_LENGTH,
+        otpExpiresIn: emailAndPassword?.otpExpiresIn ?? DEFAULT_OTP_PERIOD,
       },
-    };
-  }
-
-  if (provider.protocol === 'oidc') {
-    return {
-      type: 'sso',
-      name: provider.name,
-      protocol: 'oidc',
-      config: {
-        ...base,
-        scopes:
-          base.scopes.length > 0
-            ? Array.from(new Set(['openid', ...base.scopes]))
-            : ['openid', 'profile'],
-        issuerUrl: provider.config.issuerUrl,
-        clientId: provider.config.clientId,
-        clientSecret: provider.config.clientSecret,
-      },
-    };
-  }
-
-  return {
-    type: 'sso',
-    name: provider.name,
-    protocol: 'saml',
-    config: {
-      ...base,
-      entryPoint: provider.config.entryPoint,
-      issuer: provider.config.issuer,
-      cert: provider.config.cert,
+      social: Object.fromEntries(
+        Object.entries(social).map(([name, provider]) => [
+          name,
+          {
+            clientId: provider.clientId,
+            clientSecret: provider.clientSecret,
+            scopes: provider.scopes ? [...provider.scopes] : [],
+          },
+        ]),
+      ),
+    },
+    apiKey: {
+      enabled: input.apiKey?.enabled ?? false,
+      ...(input.apiKey?.defaultExpiresIn
+        ? {defaultExpiresIn: input.apiKey.defaultExpiresIn}
+        : {}),
+      ...(input.apiKey?.prefix ? {prefix: input.apiKey.prefix} : {}),
+    },
+    mfa: {
+      enabled: input.mfa?.enabled ?? false,
+      otpPeriod: input.mfa?.otpPeriod ?? DEFAULT_OTP_PERIOD,
+      ...(input.mfa?.issuer ? {issuer: input.mfa.issuer} : {}),
+    },
+    rateLimit: {
+      enabled: input.rateLimit?.enabled ?? false,
+      window: input.rateLimit?.window ?? DEFAULT_AUTH_RATE_LIMIT_WINDOW,
+      max: input.rateLimit?.max ?? DEFAULT_AUTH_RATE_LIMIT_MAX,
     },
   };
 }
@@ -593,6 +551,8 @@ export function resolveConfig(
   {mode, configDir, cliOptions}: ResolveConfigOptions,
 ): ResolvedAppConfig {
   const application = resolveApplication(raw.application, cliOptions);
+  const authentication = resolveAuthentication(raw.authentication);
+  const rbac = resolveRbac(raw.rbac);
 
   const config: ResolvedAppConfig = {
     application,
@@ -603,15 +563,15 @@ export function resolveConfig(
       configDir,
       cliOptions,
     ),
-    data: resolveData(raw.data),
+    data: resolveData(raw.data, authentication, rbac),
     apis: (raw.apis ? clone(raw.apis) : {}) as ApisConfig,
     customEndpoints: raw.customEndpoints
       ? clone(raw.customEndpoints as Record<string, CustomEndpointConfig>)
       : {},
-    authentication: resolveAuthentication(raw.authentication),
+    authentication,
     integrations: raw.integrations ? clone(raw.integrations) : {},
     apiVariants: raw.apiVariants ? clone(raw.apiVariants) : {},
-    rbac: resolveRbac(raw.rbac),
+    rbac,
   };
 
   return config;

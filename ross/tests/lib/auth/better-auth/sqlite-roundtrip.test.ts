@@ -11,7 +11,7 @@ vi.unmock('better-sqlite3');
 
 export function buildBetterAuthCoreModels(): Record<string, ModelConfig> {
   return {
-    user: {
+    users: {
       timestamps: false,
       fields: {
         id: {type: 'string', primaryKey: true, nullable: false},
@@ -23,7 +23,7 @@ export function buildBetterAuthCoreModels(): Record<string, ModelConfig> {
         updatedAt: {type: 'datetime', nullable: false},
       },
     },
-    session: {
+    sessions: {
       timestamps: false,
       fields: {
         id: {type: 'string', primaryKey: true, nullable: false},
@@ -38,7 +38,7 @@ export function buildBetterAuthCoreModels(): Record<string, ModelConfig> {
       relations: {
         fk_session_user: {
           type: 'belongsTo',
-          model: 'user',
+          model: 'users',
           localField: 'userId',
           foreignField: 'id',
           onDelete: 'cascade',
@@ -48,7 +48,7 @@ export function buildBetterAuthCoreModels(): Record<string, ModelConfig> {
         idx_session_userId: {fields: ['userId'], unique: false},
       },
     },
-    account: {
+    accounts: {
       timestamps: false,
       fields: {
         id: {type: 'string', primaryKey: true, nullable: false},
@@ -68,7 +68,7 @@ export function buildBetterAuthCoreModels(): Record<string, ModelConfig> {
       relations: {
         fk_account_user: {
           type: 'belongsTo',
-          model: 'user',
+          model: 'users',
           localField: 'userId',
           foreignField: 'id',
           onDelete: 'cascade',
@@ -78,7 +78,7 @@ export function buildBetterAuthCoreModels(): Record<string, ModelConfig> {
         idx_account_userId: {fields: ['userId'], unique: false},
       },
     },
-    verification: {
+    verifications: {
       timestamps: false,
       fields: {
         id: {type: 'string', primaryKey: true, nullable: false},

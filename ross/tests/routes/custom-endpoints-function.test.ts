@@ -29,6 +29,7 @@ import {
   CustomEndpointFunctionHandler,
 } from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgQueryMock} from '@tests/helpers/db-mocks';
 import {createTestApp, pgConfig} from '@tests/helpers/test-app';
 
@@ -276,27 +277,7 @@ describe('Custom Function Endpoints Runtime & Execution', () => {
     let fastify: FastifyInstance;
     let customEndpoints: Record<string, CustomEndpointConfig>;
 
-    const upAuthConfig: AuthenticationConfig = {
-      enabled: true,
-      jwtSecret: 'super-secret-test-jwt-key-minimum-32-chars-long',
-      userModel: {
-        modelName: 'users',
-        idField: 'id',
-        providerField: 'provider',
-      },
-      providers: [
-        {
-          type: 'up-auth',
-          config: {
-            fields: {
-              emailField: 'email',
-              passwordField: 'password',
-              isVerifiedField: 'is_active',
-            },
-          },
-        },
-      ],
-    };
+    const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
     beforeAll(async () => {
       // Create mock compiled JS files in tempFunctionsDir

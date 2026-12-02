@@ -10,26 +10,33 @@ export default fp(
     const components: Record<string, unknown> = {};
 
     if (authentication.enabled) {
-      const providers = authentication.providers;
-      const hasApiKey = providers.some(provider => provider.type === 'api-key');
+      const securitySchemes: Record<string, unknown> = {};
 
-      if (hasApiKey) {
-        components['securitySchemes'] = {
-          apiKeyAuth: {
-            type: 'apiKey',
-            name: 'x-api-key',
-            in: 'header',
-          },
-        };
-      } else {
-        components['securitySchemes'] = {
-          bearerAuth: {
-            type: 'http',
-            scheme: 'bearer',
-            bearerFormat: 'JWT',
-          },
+      if (authentication.apiKey.enabled) {
+        securitySchemes.apiKeyAuth = {
+          type: 'apiKey',
+          name: 'x-api-key',
+          in: 'header',
         };
       }
+
+      if (authentication.delivery !== 'cookie') {
+        securitySchemes.bearerAuth = {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+        };
+      }
+
+      if (authentication.delivery !== 'bearer') {
+        securitySchemes.cookieAuth = {
+          type: 'apiKey',
+          name: `${authentication.session.cookie.prefix ?? 'better-auth'}.session_token`,
+          in: 'cookie',
+        };
+      }
+
+      components['securitySchemes'] = securitySchemes;
     }
 
     await fastify.register(swagger, {

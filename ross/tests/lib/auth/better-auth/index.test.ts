@@ -31,11 +31,33 @@ function buildAppConfig(
     customEndpoints: {},
     authentication: {
       enabled: true,
-      jwtSecret: 'test-better-auth-secret-minimum-32-chars!!',
-      accessTokenExpiration: '15m',
-      refreshTokenExpiration: '7d',
-      sessionStorage: 'db',
-      providers: [],
+      secret: 'test-better-auth-secret-minimum-32-chars!!',
+      baseURL: 'https://auth.example.com',
+      trustedOrigins: [],
+      delivery: 'cookie',
+      session: {
+        expiresIn: '7d',
+        updateAge: '1d',
+        storeInDatabase: true,
+        cookie: {
+          secure: false,
+          httpOnly: true,
+          sameSite: 'lax',
+        },
+      },
+      providers: {
+        emailAndPassword: {
+          enabled: true,
+          requireEmailVerification: false,
+          minPasswordLength: 8,
+          maxPasswordLength: 128,
+          otpExpiresIn: '5m',
+        },
+        social: {},
+      },
+      apiKey: {enabled: false},
+      mfa: {enabled: false, otpPeriod: '5m'},
+      rateLimit: {enabled: false, window: 60, max: 100},
     },
     integrations: {},
     apiVariants: {},
@@ -61,8 +83,7 @@ describe('better-auth core bootstrap', () => {
     expect(mapEngineToDrizzleProvider('sqlite')).toBe('sqlite');
   });
 
-  it('uses configured jwtSecret and env BETTER_AUTH_URL when provided', async () => {
-    process.env.BETTER_AUTH_URL = 'https://auth.example.com';
+  it('uses configured secret and baseURL when provided', async () => {
     const app = Fastify();
     app.appConfig = buildAppConfig();
     await app.register(databasePlugin);

@@ -7,7 +7,6 @@ import {RbacConfig} from '@/interfaces/config';
 describe('extractJwtRolePayload', () => {
   const baseRbac: RbacConfig = {
     enabled: true,
-    modelName: 'users',
     roleField: 'role',
     defaultRole: 'viewer',
     roles: {

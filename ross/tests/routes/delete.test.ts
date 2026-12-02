@@ -6,6 +6,7 @@ import {
   ModelConfig,
 } from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
 import {createTestApp, pgConfig} from '@tests/helpers/test-app';
 
@@ -45,27 +46,7 @@ const noDeletableFieldsModel: Record<string, ModelConfig> = {
   },
 };
 
-const upAuthConfig: AuthenticationConfig = {
-  enabled: true,
-  jwtSecret: 'this-will-never-be-used',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth',
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
-};
+const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
 describe('test delete api', () => {
   beforeEach(() => {
@@ -232,8 +213,16 @@ describe('test delete api', () => {
   });
 
   describe('authentication', () => {
+    const authMembersModel: Record<string, ModelConfig> = {
+      members: {
+        fields: {
+          id: {type: 'integer', primaryKey: true, apis: ['delete']},
+          name: {type: 'string'},
+        },
+      },
+    };
     const apisConfig = {
-      'model.v1.users.id.delete': {
+      'model.v1.members.id.delete': {
         enabled: true,
         authorization: true,
       },
@@ -242,7 +231,7 @@ describe('test delete api', () => {
     test('should return 401 when auth is enabled and no token is provided', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        singleDeletableModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -250,7 +239,7 @@ describe('test delete api', () => {
 
       const response = await fastify.inject({
         method: 'DELETE',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
       });
 
       expect(response.statusCode).toBe(401);
@@ -263,7 +252,7 @@ describe('test delete api', () => {
     test('should return 401 when auth is enabled and invalid token is provided', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        singleDeletableModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -271,7 +260,7 @@ describe('test delete api', () => {
 
       const response = await fastify.inject({
         method: 'DELETE',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: 'Bearer invalid-token',
         },
@@ -284,7 +273,7 @@ describe('test delete api', () => {
     test('should return 204 when auth is enabled and valid token is provided', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        singleDeletableModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -294,7 +283,7 @@ describe('test delete api', () => {
 
       const response = await fastify.inject({
         method: 'DELETE',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -306,13 +295,13 @@ describe('test delete api', () => {
 
     test('should handle api-key auth (security schema check)', async () => {
       const apiKeyAuth: AuthenticationConfig = {
-        enabled: true,
-        providers: [{type: 'api-key', config: {key: 'test-key'}}],
+        ...betterAuthConfig,
+        apiKey: {enabled: true},
       };
 
       const fastify = await createTestApp(
         pgConfig,
-        singleDeletableModel,
+        authMembersModel,
         apisConfig,
         undefined,
         apiKeyAuth,
@@ -320,7 +309,7 @@ describe('test delete api', () => {
 
       const response = await fastify.inject({
         method: 'DELETE',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
       });
 
       expect(response.statusCode).toBe(401);
@@ -329,25 +318,8 @@ describe('test delete api', () => {
 
     test('should skip auth check when authentication.enabled is false', async () => {
       const disabledAuth: AuthenticationConfig = {
+        ...betterAuthConfig,
         enabled: false,
-        jwtSecret: 'this-will-never-be-used',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
-        },
-        providers: [
-          {
-            type: 'up-auth',
-            config: {
-              fields: {
-                emailField: 'email',
-                passwordField: 'password',
-                isVerifiedField: 'is_active',
-              },
-            },
-          },
-        ],
       };
 
       const fastify = await createTestApp(

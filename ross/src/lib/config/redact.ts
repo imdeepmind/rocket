@@ -39,24 +39,12 @@ export function redactConfig(config: ResolvedAppConfig): ResolvedAppConfig {
   const authentication = redacted.authentication;
 
   if (authentication.enabled) {
-    if (authentication.jwtSecret) {
-      authentication.jwtSecret = REDACTED;
+    if (authentication.secret) {
+      authentication.secret = REDACTED;
     }
 
-    for (const provider of authentication.providers) {
-      if (provider.type === 'api-key') {
-        provider.config.key = REDACTED;
-      }
-
-      if (provider.type === 'sso') {
-        if ('clientSecret' in provider.config) {
-          provider.config.clientSecret = REDACTED;
-        }
-
-        if ('cert' in provider.config) {
-          provider.config.cert = REDACTED;
-        }
-      }
+    for (const provider of Object.values(authentication.providers.social)) {
+      provider.clientSecret = REDACTED;
     }
   }
 

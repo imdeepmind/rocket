@@ -25,8 +25,6 @@ const getDefaultDatabaseConfig = (): DatabaseConfig => ({
 const getDefaultModelConfig = (): Record<string, ModelConfig> => ({
   users: {
     fields: {
-      id: {type: 'integer', primaryKey: true, unique: true, nullable: false},
-      email: {type: 'string', unique: true, nullable: false},
       password: {type: 'string', secret: true, nullable: false},
       is_active: {type: 'boolean'},
       provider: {type: 'string', nullable: false},
@@ -67,24 +65,8 @@ const createBaseConfig = (): AppConfig => ({
   data: {models: getDefaultModelConfig()},
   authentication: {
     enabled: true,
-    jwtSecret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
-    },
-    providers: [
-      {
-        type: 'up-auth',
-        config: {
-          fields: {
-            emailField: 'email',
-            passwordField: 'password',
-            isVerifiedField: 'is_active',
-          },
-        },
-      },
-    ],
+    secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+    baseURL: 'http://localhost:3000',
   },
 });
 
@@ -92,7 +74,6 @@ const createValidRbacConfig = (): RbacConfig & {
   roles: Record<string, RoleConfig>;
 } => ({
   enabled: true,
-  modelName: 'users',
   roleField: 'role',
   defaultRole: 'viewer',
   roles: {
@@ -137,7 +118,6 @@ describe('RBAC Schema Validation (AJV)', () => {
     const config = createBaseConfig();
     config.rbac = {
       enabled: false,
-      modelName: 'users',
       roleField: 'role',
       defaultRole: 'viewer',
       roles: {
@@ -162,7 +142,7 @@ describe('RBAC Schema Validation (AJV)', () => {
     (config as unknown as Record<string, unknown>).rbac = {enabled: true};
 
     expect(() => validateConfig(config)).toThrow(
-      "must have required property 'modelName'",
+      "must have required property 'roleField'",
     );
   });
 
@@ -174,17 +154,6 @@ describe('RBAC Schema Validation (AJV)', () => {
 
     expect(() => validateConfig(config)).toThrow(
       "must have required property 'defaultRole'",
-    );
-  });
-
-  it('fails when modelName is invalid entity name', () => {
-    const config = createBaseConfig();
-    const rbac = createValidRbacConfig();
-    rbac.modelName = '123_invalid';
-    config.rbac = rbac;
-
-    expect(() => validateConfig(config)).toThrow(
-      'Entity name "123_invalid" is not valid',
     );
   });
 
@@ -317,20 +286,6 @@ describe('Static RBAC Constraint Validation (validateRbacConstraints)', () => {
     );
   });
 
-  it('rejects static api-key authentication when RBAC is enabled', () => {
-    const config = createBaseConfig();
-    config.authentication = {
-      enabled: true,
-      providers: [{type: 'api-key', config: {key: 'some-api-key'}}],
-    };
-    config.rbac = createValidRbacConfig();
-
-    const errors = validateRbacConstraints(config);
-    expect(errors).toContain(
-      "/rbac: static 'api-key' authentication cannot be used when rbac is enabled",
-    );
-  });
-
   it('rejects disabled authentication when RBAC is enabled', () => {
     const config = createBaseConfig();
     config.authentication = {
@@ -355,28 +310,26 @@ describe('Static RBAC Constraint Validation (validateRbacConstraints)', () => {
     );
   });
 
-  it('rejects non-existent rbac.modelName', () => {
+  it('rejects rbac.roleField colliding with a locked core auth field', () => {
     const config = createBaseConfig();
     const rbac = createValidRbacConfig();
-    rbac.modelName = 'non_existent_model';
+    rbac.roleField = 'email';
     config.rbac = rbac;
 
     const errors = validateRbacConstraints(config);
     expect(errors).toContain(
-      '/rbac/modelName: model "non_existent_model" does not exist in data.models',
+      '/rbac/roleField: "email" collides with a locked core auth field on "users"',
     );
   });
 
-  it('rejects non-existent rbac.roleField in target model', () => {
+  it('allows rbac.roleField when omitted from data.models.users (auto-injected by resolver)', () => {
     const config = createBaseConfig();
     const rbac = createValidRbacConfig();
-    rbac.roleField = 'non_existent_field';
+    rbac.roleField = 'custom_role';
     config.rbac = rbac;
 
     const errors = validateRbacConstraints(config);
-    expect(errors).toContain(
-      '/rbac/roleField: field "non_existent_field" does not exist in model "users"',
-    );
+    expect(errors).toEqual([]);
   });
 
   it('rejects roleField of unsupported type (e.g. integer)', () => {
@@ -536,24 +489,8 @@ describe('Static RBAC Constraint Validation (validateRbacConstraints)', () => {
       data: {models: getDefaultModelConfig()},
       authentication: {
         enabled: true,
-        jwtSecret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
-        },
-        providers: [
-          {
-            type: 'up-auth',
-            config: {
-              fields: {
-                emailField: 'email',
-                passwordField: 'password',
-                isVerifiedField: 'is_active',
-              },
-            },
-          },
-        ],
+        secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+        baseURL: 'http://localhost:3000',
       },
       rbac: createValidRbacConfig(),
       apis: {
@@ -567,36 +504,26 @@ describe('Static RBAC Constraint Validation (validateRbacConstraints)', () => {
     const resolved: ResolvedAppConfig = resolveAndValidateConfig(raw, 'dev');
     expect(resolved.rbac.enabled).toBe(true);
     if (!resolved.rbac.enabled) throw new Error('expected rbac to be enabled');
-    expect(resolved.rbac.modelName).toBe('users');
+    expect(resolved.rbac.roleField).toBe('role');
     expect(resolved.apis['model.v1.posts.unknown.insert'].roles).toEqual([
       'editor:*',
     ]);
   });
 
-  it('handles edge case inputs with missing data/models or missing roles gracefully', () => {
-    // missing data section
-    const configNoData = createBaseConfig();
-    configNoData.rbac = createValidRbacConfig();
-    delete (configNoData as unknown as Record<string, unknown>).data;
-    expect(validateRbacConstraints(configNoData)).toContain(
-      '/rbac/modelName: model "users" does not exist in data.models',
-    );
-
+  it('handles edge case inputs with missing roleField or missing roles gracefully', () => {
     // missing roleField
     const configNoRoleField = createBaseConfig();
     configNoRoleField.rbac = {
       enabled: true,
-      modelName: 'users',
     };
     expect(validateRbacConstraints(configNoRoleField)).toContain(
-      '/rbac/roleField: field "undefined" does not exist in model "users"',
+      '/rbac/roleField: roleField is required when rbac is enabled',
     );
 
     // missing roles dictionary
     const configNoRoles = createBaseConfig();
     configNoRoles.rbac = {
       enabled: true,
-      modelName: 'users',
       roleField: 'role',
       defaultRole: 'viewer',
     };
@@ -608,7 +535,6 @@ describe('Static RBAC Constraint Validation (validateRbacConstraints)', () => {
     const configNoDefaultRole = createBaseConfig();
     configNoDefaultRole.rbac = {
       enabled: true,
-      modelName: 'users',
       roleField: 'role',
     };
     expect(validateRbacConstraints(configNoDefaultRole)).toContain(

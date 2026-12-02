@@ -24,24 +24,15 @@ const deleteSspE2EConfig: AppConfigInput = {
   },
   authentication: {
     enabled: true,
-    jwtSecret: 'super-secret-jwt-key-for-delete-ssp-testing-32chars',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
-    },
-    providers: [
-      {
-        type: 'up-auth',
-        config: {
-          fields: {
-            emailField: 'email',
-            passwordField: 'password',
-            isVerifiedField: 'is_active',
-          },
-        },
+    secret: 'super-secret-jwt-key-for-delete-ssp-testing-32chars',
+    baseURL: 'http://localhost:3000',
+    delivery: 'both',
+    providers: {
+      emailAndPassword: {
+        enabled: true,
+        requireEmailVerification: true,
       },
-    ],
+    },
   },
   data: {
     models: {

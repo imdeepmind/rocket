@@ -226,42 +226,52 @@ describe('migrateDatabase', () => {
     expect(pgEndMock).toHaveBeenCalledTimes(1);
   });
 
-  describe('internal session table migration', () => {
-    it('includes _ross_sessions when authentication is enabled with db sessionStorage', async () => {
+  describe('Better Auth model migration', () => {
+    it('includes users, sessions, accounts, and verifications when authentication is enabled', async () => {
       const config = getBaseConfig('postgres');
-      config.data.models = {
-        users: {
-          timestamps: false,
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'string', nullable: false},
-            password: {type: 'string', nullable: false},
-          },
-        },
-      };
+      config.data.models = {};
       config.authentication = {
         enabled: true,
-        userModel: 'users',
-        sessionStorage: 'db',
-        providers: [
-          {
-            type: 'up-auth',
-            config: {
-              mfaRequired: false,
-              fields: {
-                idField: 'id',
-                emailField: 'email',
-                passwordField: 'password',
-              },
-            },
+        secret: 'test-secret-with-minimum-32-characters-long',
+        baseURL: 'http://localhost:3000',
+        trustedOrigins: [],
+        delivery: 'cookie',
+        session: {
+          expiresIn: '7d',
+          updateAge: '1d',
+          storeInDatabase: true,
+          cookie: {secure: false, httpOnly: true, sameSite: 'lax'},
+        },
+        providers: {
+          emailAndPassword: {
+            enabled: true,
+            requireEmailVerification: false,
+            minPasswordLength: 8,
+            maxPasswordLength: 128,
+            otpExpiresIn: '5m',
           },
-        ],
-      } as unknown as ResolvedAppConfig['authentication'];
+          social: {},
+        },
+        apiKey: {enabled: true},
+        mfa: {enabled: true, otpPeriod: '5m'},
+        rateLimit: {enabled: false, window: 60, max: 100},
+      };
+
+      const {buildInjectedAuthModels} =
+        await import('@/lib/auth/better-auth/models');
+      config.data.models = buildInjectedAuthModels({
+        authentication: config.authentication,
+      });
 
       await runMigrate(config);
 
       const [imports] = vi.mocked(pushPostgresSchema).mock.calls[0];
-      expect(imports).toHaveProperty('_ross_sessions');
+      expect(imports).toHaveProperty('users');
+      expect(imports).toHaveProperty('sessions');
+      expect(imports).toHaveProperty('accounts');
+      expect(imports).toHaveProperty('verifications');
+      expect(imports).toHaveProperty('apikeys');
+      expect(imports).toHaveProperty('twoFactors');
     });
   });
 

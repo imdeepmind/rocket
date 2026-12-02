@@ -13,7 +13,7 @@ import {mysqlConfig, pgConfig} from '@tests/helpers/test-app';
 
 function buildAuthModels() {
   return {
-    user: resolveModel({
+    users: resolveModel({
       timestamps: false,
       fields: {
         id: {type: 'string', primaryKey: true, nullable: false},
@@ -25,7 +25,7 @@ function buildAuthModels() {
         updatedAt: {type: 'datetime', nullable: false},
       },
     }),
-    session: resolveModel({
+    sessions: resolveModel({
       timestamps: false,
       fields: {
         id: {type: 'string', primaryKey: true, nullable: false},
@@ -38,7 +38,7 @@ function buildAuthModels() {
         userId: {type: 'string', nullable: false},
       },
     }),
-    account: resolveModel({
+    accounts: resolveModel({
       timestamps: false,
       fields: {
         id: {type: 'string', primaryKey: true, nullable: false},
@@ -56,7 +56,7 @@ function buildAuthModels() {
         updatedAt: {type: 'datetime', nullable: false},
       },
     }),
-    verification: resolveModel({
+    verifications: resolveModel({
       timestamps: false,
       fields: {
         id: {type: 'string', primaryKey: true, nullable: false},

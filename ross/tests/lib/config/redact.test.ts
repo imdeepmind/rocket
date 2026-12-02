@@ -5,48 +5,22 @@ import {resolveConfig} from '@/lib/config/resolve';
 
 import {AppConfigInput} from '@/interfaces/config';
 
-const upAuth = {
+const betterAuth = {
   enabled: true as const,
-  jwtSecret: 'super-secret-jwt-signing-key-value',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth' as const,
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
+  secret: 'super-secret-better-auth-key-value-32chars!',
+  baseURL: 'https://auth.example.com',
+  providers: {
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: false,
     },
-    {
-      type: 'sso' as const,
-      name: 'google',
-      protocol: 'oidc' as const,
-      config: {
-        fields: {providerIdField: 'provider_id'},
-        issuerUrl: 'https://accounts.google.com',
+    social: {
+      google: {
         clientId: 'client-id',
         clientSecret: 'super-secret-client-value',
       },
     },
-    {
-      type: 'sso' as const,
-      name: 'corp',
-      protocol: 'saml' as const,
-      config: {
-        fields: {providerIdField: 'provider_id'},
-        entryPoint: 'https://idp.example.com/saml',
-        issuer: 'ross',
-        cert: 'super-secret-certificate',
-      },
-    },
-  ],
+  },
 };
 
 const buildConfig = (overrides: Partial<AppConfigInput> = {}) =>
@@ -55,7 +29,7 @@ const buildConfig = (overrides: Partial<AppConfigInput> = {}) =>
       application: {name: 'Redact Test'},
       data: {
         models: {
-          users: {
+          posts: {
             fields: {id: {type: 'integer', primaryKey: true}},
           },
         },
@@ -88,41 +62,22 @@ describe('redactConnectionUrl', () => {
 });
 
 describe('redactConfig', () => {
-  test('redacts jwtSecret and client secrets', () => {
-    const config = buildConfig({authentication: upAuth});
+  test('redacts auth secret and social client secrets', () => {
+    const config = buildConfig({authentication: betterAuth});
     const redacted = redactConfig(config);
 
     expect(redacted.authentication).toEqual(
       expect.objectContaining({
         enabled: true,
-        jwtSecret: '***',
+        secret: '***',
       }),
     );
 
-    const providers = (
-      redacted.authentication as {
-        providers: Array<{config: {clientSecret?: string; cert?: string}}>;
-      }
-    ).providers;
-
-    expect(providers[1].config.clientSecret).toBe('***');
-    expect(providers[2].config.cert).toBe('***');
-  });
-
-  test('redacts api-key secrets', () => {
-    const config = buildConfig({
-      authentication: {
-        enabled: true,
-        providers: [{type: 'api-key', config: {key: 'live-key-1234'}}],
-      },
-    });
-
-    const redacted = redactConfig(config);
-
-    expect(
-      (redacted.authentication as {providers: Array<{config: {key: string}}>})
-        .providers[0].config.key,
-    ).toBe('***');
+    if (redacted.authentication.enabled) {
+      expect(redacted.authentication.providers.social.google.clientSecret).toBe(
+        '***',
+      );
+    }
   });
 
   test('leaves disabled authentication untouched', () => {
@@ -270,7 +225,7 @@ describe('redactConfig', () => {
 
   test('does not mutate the original config', () => {
     const config = buildConfig({
-      authentication: upAuth,
+      authentication: betterAuth,
       infrastructure: {
         database: {
           engine: 'postgres',

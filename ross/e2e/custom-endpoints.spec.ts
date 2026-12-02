@@ -53,28 +53,18 @@ const customEndpointsE2EConfig: AppConfigInput = {
   },
   authentication: {
     enabled: true,
-    jwtSecret: 'e2e-custom-endpoints-super-secret-jwt-key-min-32-chars!',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
-    },
-    providers: [
-      {
-        type: 'up-auth',
-        config: {
-          fields: {
-            emailField: 'email',
-            passwordField: 'password',
-            isVerifiedField: 'is_active',
-          },
-        },
+    secret: 'e2e-custom-endpoints-super-secret-jwt-key-min-32-chars!',
+    baseURL: 'http://localhost:3000',
+    delivery: 'both',
+    providers: {
+      emailAndPassword: {
+        enabled: true,
+        requireEmailVerification: true,
       },
-    ],
+    },
   },
   rbac: {
     enabled: true,
-    modelName: 'users',
     roleField: 'role',
     defaultRole: 'viewer',
     roles: {

@@ -11,8 +11,6 @@ import {
 } from '@/migrator/custom/discovery';
 import {runCustomMigrations} from '@/migrator/custom/runner';
 
-import {getSessionModelConfig, SESSION_TABLE_NAME} from '@/lib/auth/session';
-import {getActiveUserModel} from '@/lib/auth/up-auth';
 import {createDatabaseClient} from '@/lib/database/client';
 import {buildDrizzleSchema} from '@/lib/database/schema';
 
@@ -94,14 +92,6 @@ const migrateDatabase = async (config: ResolvedAppConfig): Promise<void> => {
   const models: Record<string, ResolvedModelConfig> = {
     ...config.data.models,
   };
-
-  if (
-    config.authentication?.enabled &&
-    config.authentication.sessionStorage === 'db' &&
-    getActiveUserModel(config)
-  ) {
-    models[SESSION_TABLE_NAME] = getSessionModelConfig();
-  }
 
   await pushDatabaseSchema(
     models,

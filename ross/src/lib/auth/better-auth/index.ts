@@ -30,17 +30,25 @@ export function createAuth(fastify: FastifyInstance) {
   const {engine} = fastify.appConfig.infrastructure.database;
 
   const secret =
-    authentication.enabled && authentication.jwtSecret
-      ? authentication.jwtSecret
+    authentication.enabled && authentication.secret
+      ? authentication.secret
       : DEFAULT_DEV_SECRET;
-  const baseURL = process.env.BETTER_AUTH_URL || 'http://localhost:3000';
+  const baseURL =
+    (authentication.enabled && authentication.baseURL) ||
+    process.env.BETTER_AUTH_URL ||
+    'http://localhost:3000';
+  const trustedOrigins = authentication.enabled
+    ? authentication.trustedOrigins
+    : undefined;
 
   return betterAuth({
     secret,
     baseURL,
+    ...(trustedOrigins && trustedOrigins.length > 0 ? {trustedOrigins} : {}),
     database: drizzleAdapter(fastify.db.builder, {
       provider: mapEngineToDrizzleProvider(engine),
       schema: fastify.db.tables,
+      usePlural: true,
     }),
     emailAndPassword: {
       enabled: true,

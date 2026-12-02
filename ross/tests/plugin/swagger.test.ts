@@ -60,29 +60,39 @@ describe('Swagger Plugin', () => {
     await app.close();
   });
 
-  it('should include bearerAuth security scheme when up-auth is enabled', async () => {
+  it('should include bearerAuth and cookieAuth security schemes when delivery is both', async () => {
     const app = Fastify();
     app.appConfig = structuredClone(baseConfig);
     app.appConfig.authentication = {
       enabled: true,
-      userModel: {
-        modelName: 'users',
-        idField: 'id',
-        providerField: 'provider',
-      },
-      providers: [
-        {
-          type: 'up-auth',
-          config: {
-            fields: {
-              emailField: 'email',
-              passwordField: 'password',
-              isVerifiedField: 'is_active',
-            },
-          },
+      secret: 'swagger-test-secret-must-be-32-chars!!',
+      baseURL: 'https://auth.example.com',
+      trustedOrigins: [],
+      delivery: 'both',
+      session: {
+        expiresIn: '7d',
+        updateAge: '1d',
+        storeInDatabase: true,
+        cookie: {
+          secure: false,
+          httpOnly: true,
+          sameSite: 'lax',
         },
-      ],
-    } as ResolvedAppConfig['authentication'];
+      },
+      providers: {
+        emailAndPassword: {
+          enabled: true,
+          requireEmailVerification: false,
+          minPasswordLength: 8,
+          maxPasswordLength: 128,
+          otpExpiresIn: '5m',
+        },
+        social: {},
+      },
+      apiKey: {enabled: false},
+      mfa: {enabled: false, otpPeriod: '5m'},
+      rateLimit: {enabled: false, window: 60, max: 100},
+    };
     await app.register(swaggerPlugin);
     await app.ready();
 
@@ -90,6 +100,7 @@ describe('Swagger Plugin', () => {
     expect(res.statusCode).toBe(200);
     const spec = JSON.parse(res.body);
     expect(spec.components.securitySchemes).toHaveProperty('bearerAuth');
+    expect(spec.components.securitySchemes).toHaveProperty('cookieAuth');
     expect(spec.components.securitySchemes.bearerAuth).toEqual({
       type: 'http',
       scheme: 'bearer',
@@ -99,13 +110,39 @@ describe('Swagger Plugin', () => {
     await app.close();
   });
 
-  it('should include apiKeyAuth security scheme when api-key is enabled', async () => {
+  it('should include apiKeyAuth security scheme when apiKey is enabled', async () => {
     const app = Fastify();
     app.appConfig = structuredClone(baseConfig);
     app.appConfig.authentication = {
       enabled: true,
-      providers: [{type: 'api-key', config: {key: 'test-key'}}],
-    } as ResolvedAppConfig['authentication'];
+      secret: 'swagger-test-secret-must-be-32-chars!!',
+      baseURL: 'https://auth.example.com',
+      trustedOrigins: [],
+      delivery: 'cookie',
+      session: {
+        expiresIn: '7d',
+        updateAge: '1d',
+        storeInDatabase: true,
+        cookie: {
+          secure: false,
+          httpOnly: true,
+          sameSite: 'lax',
+        },
+      },
+      providers: {
+        emailAndPassword: {
+          enabled: true,
+          requireEmailVerification: false,
+          minPasswordLength: 8,
+          maxPasswordLength: 128,
+          otpExpiresIn: '5m',
+        },
+        social: {},
+      },
+      apiKey: {enabled: true},
+      mfa: {enabled: false, otpPeriod: '5m'},
+      rateLimit: {enabled: false, window: 60, max: 100},
+    };
     await app.register(swaggerPlugin);
     await app.ready();
 

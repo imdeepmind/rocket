@@ -1,3 +1,8 @@
+import {
+  AUTH_USER_MODEL,
+  getProtectedUserWriteFields,
+  INTERNAL_AUTH_MODELS,
+} from '@/lib/auth/better-auth/models';
 import {getGeneratedApiIdentifiers} from '@/lib/config/route-registry';
 
 import {ResolvedAppConfig, WebhookConfig} from '@/interfaces/config';
@@ -38,6 +43,32 @@ function validateApisConstraints(config: ResolvedAppConfig): string[] {
 
     if (parts.length !== 5) {
       errors.push(`apis/${key}: invalid key format`);
+      continue;
+    }
+
+    if (
+      config.authentication.enabled &&
+      (parts[0] === 'model' || parts[0] === 'aggregate') &&
+      INTERNAL_AUTH_MODELS.has(parts[2]) &&
+      apisConfigurations[key]?.enabled === true
+    ) {
+      errors.push(
+        `apis/${key}/enabled: model APIs for internal auth model "${parts[2]}" cannot be enabled`,
+      );
+      continue;
+    }
+
+    if (
+      config.authentication.enabled &&
+      parts[0] === 'model' &&
+      parts[2] === AUTH_USER_MODEL &&
+      parts[4] === 'edit' &&
+      getProtectedUserWriteFields(config).has(parts[3]) &&
+      apisConfigurations[key]?.enabled === true
+    ) {
+      errors.push(
+        `apis/${key}/enabled: protected auth field "${parts[3]}" cannot be writable via model APIs`,
+      );
       continue;
     }
 

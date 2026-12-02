@@ -5,6 +5,8 @@ import {buildPreValidation} from '@/lib/server/prevalidation';
 
 import {ResolvedAppConfig} from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
+
 describe('buildPreValidation', () => {
   const buildMockApp = (overrides: Record<string, unknown> = {}) => ({
     buildResponse: vi.fn((code: number, message: string, data: unknown) => ({
@@ -51,26 +53,7 @@ describe('buildPreValidation', () => {
     {
       application: {name: 'test', logLevel: 'info'},
       data: {models: {}},
-      authentication: {
-        enabled: true,
-        userModel: {
-          modelName: 'user',
-          idField: 'id',
-          providerField: 'provider',
-        },
-        providers: [
-          {
-            type: 'up-auth',
-            config: {
-              fields: {
-                emailField: 'email',
-                passwordField: 'password',
-                isVerifiedField: 'is_active',
-              },
-            },
-          },
-        ],
-      },
+      authentication: betterAuthConfig,
     },
     {mode: 'dev'},
   );
@@ -181,22 +164,18 @@ describe('buildPreValidation', () => {
     expect(request.authenticate).toHaveBeenCalledTimes(1);
   });
 
-  test('auth fails with 401 when api-key provider is used', async () => {
-    const apiKeyConfig: ResolvedAppConfig = {
-      ...baseAppConfig,
-      authentication: {
-        enabled: true,
-        accessTokenExpiration: '15m',
-        refreshTokenExpiration: '7d',
-        sessionStorage: 'db',
-        providers: [
-          {
-            type: 'api-key',
-            config: {key: 'test-key'},
-          },
-        ],
+  test('auth fails with 401 when apiKey is enabled', async () => {
+    const apiKeyConfig: ResolvedAppConfig = resolveConfig(
+      {
+        application: {name: 'test', logLevel: 'info'},
+        data: {models: {}},
+        authentication: {
+          ...betterAuthConfig,
+          apiKey: {enabled: true},
+        },
       },
-    };
+      {mode: 'dev'},
+    );
     const app = buildMockApp();
     const request = buildMockRequest({
       authenticate: vi.fn().mockRejectedValue(new Error('bad key')),
@@ -217,29 +196,9 @@ describe('buildPreValidation', () => {
       {
         application: {name: 'test', logLevel: 'info'},
         data: {models: {}},
-        authentication: {
-          enabled: true,
-          userModel: {
-            modelName: 'user',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
+        authentication: betterAuthConfig,
         rbac: {
           enabled: true,
-          modelName: 'user',
           roleField: 'role',
           defaultRole: 'viewer',
           roles: {
@@ -492,7 +451,6 @@ describe('buildPreValidation', () => {
         ...rbacEnabledConfig,
         rbac: {
           enabled: true,
-          modelName: 'user',
           roleField: 'role',
           defaultRole: 'viewer',
         },

@@ -244,24 +244,15 @@ test.describe('Overridden Variant: Custom Endpoints & Authentication', () => {
         },
         authentication: {
           enabled: true,
-          jwtSecret: 'e2e-variant-override-secret-key-at-least-32-chars-long!',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
+          secret: 'e2e-variant-override-secret-key-at-least-32-chars-long!',
+          baseURL: 'http://localhost:3000',
+          delivery: 'both',
+          providers: {
+            emailAndPassword: {
+              enabled: true,
+              requireEmailVerification: true,
             },
-          ],
+          },
         },
       }),
     );

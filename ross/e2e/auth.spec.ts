@@ -27,14 +27,11 @@ const apiKeyE2EConfig: AppConfigInput = {
   },
   authentication: {
     enabled: true,
-    providers: [
-      {
-        type: 'api-key',
-        config: {
-          key: 'valid-secret-api-key-12345',
-        },
-      },
-    ],
+    secret: 'e2e-apikey-better-auth-secret-at-least-32-chars!',
+    baseURL: 'http://localhost:3000',
+    apiKey: {
+      enabled: true,
+    },
   },
   data: {
     models: {
@@ -328,25 +325,15 @@ const upAuthE2EConfig: AppConfigInput = {
   },
   authentication: {
     enabled: true,
-    jwtSecret: 'e2e-up-auth-jwt-secret-at-least-32-chars-long!',
-    accessTokenExpiration: '1h',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
-    },
-    providers: [
-      {
-        type: 'up-auth',
-        config: {
-          fields: {
-            emailField: 'email',
-            passwordField: 'password',
-            isVerifiedField: 'is_active',
-          },
-        },
+    secret: 'e2e-up-auth-jwt-secret-at-least-32-chars-long!',
+    baseURL: 'http://localhost:3000',
+    delivery: 'both',
+    providers: {
+      emailAndPassword: {
+        enabled: true,
+        requireEmailVerification: true,
       },
-    ],
+    },
   },
   data: {
     models: {

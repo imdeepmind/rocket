@@ -96,6 +96,58 @@ export async function createTestApp(
   await fastify.register(webhookPlugin);
   await fastify.register(authPlugin);
 
+  if (appConfig.authentication.enabled) {
+    (
+      fastify as unknown as {
+        jwt: {sign: (payload: Record<string, unknown>) => string};
+      }
+    ).jwt = {
+      sign: (payload: Record<string, unknown>) =>
+        Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url'),
+    };
+
+    fastify.addHook('onRequest', async request => {
+      request.authenticate = async () => {
+        const apiKeyHeader = request.headers['x-api-key'];
+        if (
+          appConfig.authentication.enabled &&
+          appConfig.authentication.apiKey.enabled &&
+          typeof apiKeyHeader === 'string' &&
+          apiKeyHeader.length > 0
+        ) {
+          request.user = {
+            id: 'api-key-user',
+            email: null,
+            apiKey: apiKeyHeader,
+          };
+          return;
+        }
+
+        const authHeader = request.headers.authorization;
+        if (
+          typeof authHeader !== 'string' ||
+          !authHeader.startsWith('Bearer ')
+        ) {
+          throw Object.assign(
+            new Error('Invalid or expired authentication token'),
+            {statusCode: 401},
+          );
+        }
+        try {
+          const payload = JSON.parse(
+            Buffer.from(authHeader.slice(7), 'base64url').toString('utf8'),
+          ) as {id: string; email: string | null; [key: string]: unknown};
+          request.user = payload;
+        } catch {
+          throw Object.assign(
+            new Error('Invalid or expired authentication token'),
+            {statusCode: 401},
+          );
+        }
+      };
+    });
+  }
+
   if (Object.keys(models).length > 0 || apis || customEndpoints) {
     // Mirror the production lifecycle in startServer: SSP injection runs in
     // preHandler so auth has populated request.user and AJV has validated.

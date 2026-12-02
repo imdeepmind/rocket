@@ -36,7 +36,7 @@ export type {HTTPMethod, Mode, StructuredResponse} from '@/interfaces';
 export type {
   ApisConfig,
   AppConfigInput,
-  AuthProvider,
+  AuthenticationConfig,
   CacheDbConfig,
   CustomEndpointConfig,
   DatabaseConfig,

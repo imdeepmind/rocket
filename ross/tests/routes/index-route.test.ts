@@ -2,6 +2,7 @@ import {beforeEach, describe, expect, test} from 'vitest';
 
 import {AuthenticationConfig, ModelConfig} from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
 import {createTestApp, pgConfig} from '@tests/helpers/test-app';
 
@@ -77,27 +78,7 @@ const noIndexFieldModel: Record<string, ModelConfig> = {
   },
 };
 
-const upAuthConfig: AuthenticationConfig = {
-  enabled: true,
-  jwtSecret: 'this-will-never-be-used',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth',
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
-};
+const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
 describe('test index-route api', () => {
   beforeEach(() => {
@@ -649,8 +630,17 @@ describe('test index-route api', () => {
   });
 
   describe('authentication', () => {
+    const authMembersModel: Record<string, ModelConfig> = {
+      members: {
+        fields: {
+          id: {type: 'integer', primaryKey: true, apis: ['index']},
+          name: {type: 'string'},
+          email: {type: 'string'},
+        },
+      },
+    };
     const apisConfig = {
-      'model.v1.users.id.index': {
+      'model.v1.members.id.index': {
         enabled: true,
         authorization: true,
       },
@@ -659,7 +649,7 @@ describe('test index-route api', () => {
     test('should return 401 when auth is enabled and no token is provided', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        uniqueFieldModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -667,7 +657,7 @@ describe('test index-route api', () => {
 
       const response = await fastify.inject({
         method: 'GET',
-        url: '/v1/users/id/42',
+        url: '/v1/members/id/42',
       });
 
       expect(response.statusCode).toBe(401);
@@ -685,7 +675,7 @@ describe('test index-route api', () => {
 
       const fastify = await createTestApp(
         pgConfig,
-        uniqueFieldModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -695,7 +685,7 @@ describe('test index-route api', () => {
 
       const response = await fastify.inject({
         method: 'GET',
-        url: '/v1/users/id/42',
+        url: '/v1/members/id/42',
         headers: {
           authorization: `Bearer ${token}`,
         },

@@ -2,6 +2,7 @@ import {describe, expect, test} from 'vitest';
 
 import {AuthenticationConfig} from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {createTestApp, pgConfig} from '@tests/helpers/test-app';
 
 describe('test custom-endpoints api', () => {
@@ -41,27 +42,7 @@ describe('test custom-endpoints api', () => {
     },
   };
 
-  const upAuthConfig: AuthenticationConfig = {
-    enabled: true,
-    jwtSecret: 'this-will-never-be-used',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
-    },
-    providers: [
-      {
-        type: 'up-auth',
-        config: {
-          fields: {
-            emailField: 'email',
-            passwordField: 'password',
-            isVerifiedField: 'is_active',
-          },
-        },
-      },
-    ],
-  };
+  const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
   describe('happy path', () => {
     test('should register GET custom endpoints and validate querystrings', async () => {
@@ -346,8 +327,8 @@ describe('test custom-endpoints api', () => {
 
     test('should register security schema when api-key auth is enabled', async () => {
       const apiKeyAuthConfig: AuthenticationConfig = {
-        enabled: true,
-        providers: [{type: 'api-key', config: {key: 'test-key-123'}}],
+        ...betterAuthConfig,
+        apiKey: {enabled: true},
       };
 
       const fastify = await createTestApp(

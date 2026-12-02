@@ -1,7 +1,12 @@
 import {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 
+import {
+  AUTH_USER_MODEL,
+  getProtectedUserWriteFields,
+} from '@/lib/auth/better-auth/models';
 import {getApiRouteTargets, ResolvedApiPolicy} from '@/lib/config/api';
 import {
+  buildProtectedFieldsPreValidation,
   generateJSONValidationSchema,
   stripAdditionalPostFields,
 } from '@/lib/schema/body';
@@ -53,26 +58,36 @@ function registerPostEndpoint(
   apiIdentifier: string,
   policy: ResolvedApiPolicy,
 ): void {
+  const protectedFields =
+    modelName === AUTH_USER_MODEL && config.authentication.enabled
+      ? getProtectedUserWriteFields(config)
+      : undefined;
+
   const schema: Record<string, unknown> = generateSchema(
     model,
     modelName,
     config,
     policy,
+    protectedFields,
   );
 
   const path = `/${variant}/${modelName}/`;
+
+  const authPreValidation = buildPreValidation(
+    app,
+    config,
+    policy.authorization,
+    policy.roles,
+  );
 
   app.post(
     path,
     {
       schema,
       config: {apiIdentifier},
-      preValidation: buildPreValidation(
-        app,
-        config,
-        policy.authorization,
-        policy.roles,
-      ),
+      preValidation: protectedFields
+        ? [authPreValidation, buildProtectedFieldsPreValidation(app, protectedFields)]
+        : authPreValidation,
       preHandler: async request => {
         await app.callWebhook('request', request, null);
       },
@@ -86,6 +101,7 @@ function registerPostEndpoint(
 
       const body = stripAdditionalPostFields(model, incomingBody, {
         ignorePrimaryKey: true,
+        excludeFields: protectedFields,
       });
 
       const publicFieldNames = new Set(
@@ -134,11 +150,13 @@ function generateSchema(
   modelName: string,
   config: ResolvedAppConfig,
   policy: ResolvedApiPolicy,
+  protectedFields?: Set<string>,
 ) {
   const bodySchema = generateJSONValidationSchema(model, {
     ignorePrimaryKey: true,
     additionalProperties: false,
     excludeTimestamps: true,
+    excludeFields: protectedFields,
   });
 
   const responseSchema = generateJSONValidationSchema(model, {
@@ -146,6 +164,7 @@ function generateSchema(
     additionalProperties: false,
     excludeSecretFields: !policy.bypassSecret,
     excludeTimestamps: true,
+    excludeFields: protectedFields,
   });
 
   const schema: Record<string, unknown> = {

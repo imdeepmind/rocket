@@ -9,12 +9,13 @@ import {
   RbacConfig,
 } from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
 import {createTestApp, pgConfig} from '@tests/helpers/test-app';
 
 describe('RBAC Route-Level PreValidation Enforcement', () => {
   const usersModel: Record<string, ModelConfig> = {
-    users: {
+    members: {
       fields: {
         id: {
           type: 'integer',
@@ -33,31 +34,10 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     },
   };
 
-  const upAuthConfig: AuthenticationConfig = {
-    enabled: true,
-    jwtSecret: 'test-secret-key-that-is-long-enough-for-jwt',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
-    },
-    providers: [
-      {
-        type: 'up-auth',
-        config: {
-          fields: {
-            emailField: 'email',
-            passwordField: 'password',
-            isVerifiedField: 'is_active',
-          },
-        },
-      },
-    ],
-  };
+  const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
   const rbacConfig: RbacConfig = {
     enabled: true,
-    modelName: 'users',
     roleField: 'role',
     defaultRole: 'viewer',
     roles: {
@@ -79,32 +59,32 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
   };
 
   const apisConfig: ApisConfig = {
-    'model.v1.users.unknown.getAll': {
+    'model.v1.members.unknown.getAll': {
       enabled: true,
       authorization: true,
       roles: ['admin', 'manager'],
     },
-    'model.v1.users.unknown.insert': {
+    'model.v1.members.unknown.insert': {
       enabled: true,
       authorization: true,
       roles: ['editor:*'],
     },
-    'model.v1.users.id.edit': {
+    'model.v1.members.id.edit': {
       enabled: true,
       authorization: true,
       roles: ['editor:senior', 'admin'],
     },
-    'model.v1.users.name.search': {
+    'model.v1.members.name.search': {
       enabled: true,
       authorization: true,
       roles: ['auditor', 'admin'],
     },
-    'model.v1.users.id.delete': {
+    'model.v1.members.id.delete': {
       enabled: true,
       authorization: true,
       // No roles specified -> warning logged, access permitted
     },
-    'model.v1.users.id.index': {
+    'model.v1.members.id.index': {
       enabled: true,
       authorization: false, // Public route
     },
@@ -165,7 +145,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     test('returns 401 Unauthorized when no token is provided', async () => {
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
       });
 
       expect(response.statusCode).toBe(401);
@@ -177,7 +157,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     test('returns 401 Unauthorized when an invalid token is provided', async () => {
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: 'Bearer invalid.jwt.token',
         },
@@ -195,7 +175,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -219,7 +199,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -249,7 +229,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -279,7 +259,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -312,7 +292,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'POST',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -349,7 +329,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'POST',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -389,7 +369,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'DELETE',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -419,7 +399,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
       });
 
       expect(response.statusCode).toBe(200);
@@ -434,7 +414,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -465,7 +445,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -498,7 +478,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -521,7 +501,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -544,7 +524,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PATCH',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -570,7 +550,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PATCH',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -592,7 +572,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -623,7 +603,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -656,7 +636,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -679,7 +659,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -702,7 +682,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PATCH',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -728,7 +708,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'PATCH',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -758,7 +738,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     test('returns 401 Unauthorized when unauthenticated request calls search route', async () => {
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=Alice',
+        url: '/v1/members/search/name?name_search=Alice',
       });
 
       expect(response.statusCode).toBe(401);
@@ -776,7 +756,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=Alice',
+        url: '/v1/members/search/name?name_search=Alice',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -806,7 +786,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=Alice',
+        url: '/v1/members/search/name?name_search=Alice',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -836,7 +816,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=Alice',
+        url: '/v1/members/search/name?name_search=Alice',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -862,7 +842,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
     test('returns 401 Unauthorized when unauthenticated request calls search route', async () => {
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=Alice',
+        url: '/v1/members/search/name?name_search=Alice',
       });
 
       expect(response.statusCode).toBe(401);
@@ -880,7 +860,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=Alice',
+        url: '/v1/members/search/name?name_search=Alice',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -910,7 +890,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=Alice',
+        url: '/v1/members/search/name?name_search=Alice',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -940,7 +920,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=Alice',
+        url: '/v1/members/search/name?name_search=Alice',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -1067,7 +1047,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
         })
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      // User has viewer role which would normally be forbidden for GET /v1/users/
+      // User has viewer role which would normally be forbidden for GET /v1/members/
       const token = disabledApp.jwt.sign({
         id: 10,
         email: 'viewer@example.com',
@@ -1076,7 +1056,7 @@ describe('RBAC Route-Level PreValidation Enforcement', () => {
 
       const response = await disabledApp.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },
