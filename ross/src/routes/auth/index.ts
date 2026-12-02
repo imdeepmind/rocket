@@ -7,6 +7,14 @@ import {registerLogoutRoute} from '@/routes/auth/logout';
 import {registerMeRoute} from '@/routes/auth/me';
 import {registerMeDeleteRoute} from '@/routes/auth/me-delete';
 import {registerMeUpdateRoute} from '@/routes/auth/me-update';
+import {registerMfaBackupCodesGenerateRoute} from '@/routes/auth/mfa-backup-codes-generate';
+import {registerMfaBackupCodesVerifyRoute} from '@/routes/auth/mfa-backup-codes-verify';
+import {registerMfaDisableRoute} from '@/routes/auth/mfa-disable';
+import {registerMfaEnableRoute} from '@/routes/auth/mfa-enable';
+import {registerMfaOtpSendRoute} from '@/routes/auth/mfa-otp-send';
+import {registerMfaOtpVerifyRoute} from '@/routes/auth/mfa-otp-verify';
+import {registerMfaTotpUriRoute} from '@/routes/auth/mfa-totp-uri';
+import {registerMfaTotpVerifyRoute} from '@/routes/auth/mfa-totp-verify';
 import {registerPasswordChangeRoute} from '@/routes/auth/password-change';
 import {registerPasswordForgotRoute} from '@/routes/auth/password-forgot';
 import {registerPasswordResetRoute} from '@/routes/auth/password-reset';
@@ -52,5 +60,16 @@ export function registerAuthRoutes(
     registerPasswordVerifyRoute(app, config);
     registerEmailChangeRequestRoute(app, config);
     registerEmailChangeConfirmRoute(app, config);
+  }
+
+  if (config.authentication.mfa.enabled) {
+    registerMfaEnableRoute(app, config);
+    registerMfaDisableRoute(app, config);
+    registerMfaOtpSendRoute(app, config);
+    registerMfaOtpVerifyRoute(app, config);
+    registerMfaTotpUriRoute(app, config);
+    registerMfaTotpVerifyRoute(app, config);
+    registerMfaBackupCodesGenerateRoute(app, config);
+    registerMfaBackupCodesVerifyRoute(app, config);
   }
 }

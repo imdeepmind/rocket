@@ -2,6 +2,7 @@ import {betterAuth} from 'better-auth';
 import {drizzleAdapter} from 'better-auth/adapters/drizzle';
 import {bearer} from 'better-auth/plugins/bearer';
 import {emailOTP} from 'better-auth/plugins/email-otp';
+import {twoFactor} from 'better-auth/plugins/two-factor';
 import {FastifyInstance} from 'fastify';
 
 import {DBEngine} from '@/interfaces/config';
@@ -9,6 +10,25 @@ import {DBEngine} from '@/interfaces/config';
 import {parseDuration} from '@/utils/duration';
 
 const DEFAULT_DEV_SECRET = 'ross-dev-better-auth-secret-change-in-production';
+
+async function sendOtpEmail(
+  fastify: FastifyInstance,
+  email: string,
+  subject: string,
+  otp: string,
+  label: string,
+): Promise<void> {
+  if (!fastify.communicate) {
+    fastify.log.warn(
+      {email, label},
+      'Skipping OTP email delivery because integrations.email is not configured',
+    );
+    return;
+  }
+  const body = `Your ${label} code is: ${otp}`;
+  const htmlBody = `<p>Your ${label} code is: <strong>${otp}</strong></p>`;
+  await fastify.communicate.sendEmail(email, subject, htmlBody, body);
+}
 
 /**
  * Map a ROSS database engine identifier to Better Auth's Drizzle adapter provider.
@@ -56,6 +76,9 @@ export function createAuth(fastify: FastifyInstance) {
     authentication.delivery === 'bearer' ||
     authentication.delivery === 'both';
 
+  const mfaConfig = authentication.enabled ? authentication.mfa : undefined;
+  const appName = fastify.appConfig.application.name;
+
   const plugins = [
     ...(includeBearer ? [bearer()] : []),
     ...(emailAndPasswordConfig?.enabled
@@ -70,23 +93,35 @@ export function createAuth(fastify: FastifyInstance) {
               parseDuration(emailAndPasswordConfig.otpExpiresIn) / 1000,
             ),
             sendVerificationOTP: async ({email, otp, type}) => {
-              if (!fastify.communicate) {
-                fastify.log.warn(
-                  {email, type},
-                  'Skipping OTP email delivery because integrations.email is not configured',
-                );
-                return;
-              }
-              const appName = fastify.appConfig.application.name;
-              const subject = `${appName}: Your verification code`;
-              const body = `Your ${type} verification code is: ${otp}`;
-              const htmlBody = `<p>Your ${type} verification code is: <strong>${otp}</strong></p>`;
-              await fastify.communicate.sendEmail(
+              await sendOtpEmail(
+                fastify,
                 email,
-                subject,
-                htmlBody,
-                body,
+                `${appName}: Your verification code`,
+                otp,
+                `${type} verification`,
               );
+            },
+          }),
+        ]
+      : []),
+    ...(mfaConfig?.enabled
+      ? [
+          twoFactor({
+            issuer: mfaConfig.issuer ?? appName,
+            otpOptions: {
+              period: Math.max(
+                1,
+                Math.round(parseDuration(mfaConfig.otpPeriod) / 60_000),
+              ),
+              sendOTP: async ({user, otp}) => {
+                await sendOtpEmail(
+                  fastify,
+                  user.email,
+                  `${appName}: Your two-factor authentication code`,
+                  otp,
+                  'two-factor authentication',
+                );
+              },
             },
           }),
         ]
@@ -94,6 +129,7 @@ export function createAuth(fastify: FastifyInstance) {
   ];
 
   return betterAuth({
+    appName,
     secret,
     baseURL,
     ...(trustedOrigins && trustedOrigins.length > 0 ? {trustedOrigins} : {}),
