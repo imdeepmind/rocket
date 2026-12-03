@@ -4000,12 +4000,21 @@ describe('validateInvalidAuthConfig', () => {
       expected: 'minPasswordLength must not exceed maxPasswordLength',
     },
     {
-      name: 'missing integrations.email when email verification is enabled',
+      name: 'missing integrations.email when emailAndPassword is enabled',
       patch: {
         integrations: undefined,
+        authentication: {
+          ...authBase().authentication,
+          providers: {
+            emailAndPassword: {
+              enabled: true,
+              requireEmailVerification: false,
+            },
+          },
+        },
       },
       expected:
-        'integrations.email must be configured when email verification is enabled',
+        'integrations.email must be configured when emailAndPassword is enabled',
     },
     {
       name: 'missing integrations.email when mfa is enabled',

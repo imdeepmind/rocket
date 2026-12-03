@@ -80,13 +80,9 @@ function validateAuthConstraints(config: AppConfig): string[] {
     );
   }
 
-  const requiresEmailVerification =
-    emailAndPasswordEnabled &&
-    emailAndPassword?.requireEmailVerification !== false;
-
-  if (requiresEmailVerification && !config.integrations?.email) {
+  if (emailAndPasswordEnabled && !config.integrations?.email) {
     errors.push(
-      '/authentication/providers/emailAndPassword/requireEmailVerification: integrations.email must be configured when email verification is enabled',
+      '/authentication/providers/emailAndPassword/enabled: integrations.email must be configured when emailAndPassword is enabled',
     );
   }
 
