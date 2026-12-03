@@ -7,6 +7,7 @@ import {createE2EServer, E2EServer, stubE2ESession} from './helpers/server';
 const deleteSspE2EConfig: AppConfigInput = {
   application: {
     name: 'Rocket E2E - Delete SSP',
+    baseURL: 'http://localhost:3000',
     logLevel: 'warn',
   },
   infrastructure: {
@@ -25,7 +26,6 @@ const deleteSspE2EConfig: AppConfigInput = {
   authentication: {
     enabled: true,
     secret: 'super-secret-jwt-key-for-delete-ssp-testing-32chars',
-    baseURL: 'http://localhost:3000',
     delivery: 'both',
     providers: {
       emailAndPassword: {

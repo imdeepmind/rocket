@@ -68,7 +68,10 @@ describe('cli/commands/migrate', () => {
       '/app',
       {config: 'ross.json'},
     );
-    expect(migrateDatabase).toHaveBeenCalledWith(mockResolved);
+    expect(migrateDatabase).toHaveBeenCalledWith(mockResolved, {
+      hints: [],
+      force: false,
+    });
     expect(warnSpy).toHaveBeenCalledWith(
       'No infrastructure.database configured; using the dev default (./database.db).',
     );
@@ -123,7 +126,10 @@ describe('cli/commands/migrate', () => {
       '/app',
       {config: 'ross.json', dangerouslyAllowDdl: true},
     );
-    expect(migrateDatabase).toHaveBeenCalledWith(mockResolved);
+    expect(migrateDatabase).toHaveBeenCalledWith(mockResolved, {
+      hints: [],
+      force: false,
+    });
 
     logSpy.mockRestore();
     exitSpy.mockRestore();
@@ -159,7 +165,10 @@ describe('cli/commands/migrate', () => {
     expect(logSpy).toHaveBeenCalledWith(
       'Running database migrations in prod mode...',
     );
-    expect(migrateDatabase).toHaveBeenCalledWith(mockResolved);
+    expect(migrateDatabase).toHaveBeenCalledWith(mockResolved, {
+      hints: [],
+      force: false,
+    });
 
     logSpy.mockRestore();
     exitSpy.mockRestore();

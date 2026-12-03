@@ -1,6 +1,7 @@
 {
   "application": {
     "name": "Rate Limit Example API",
+    "baseURL": "http://localhost:3000",
     "rateLimit": {
       "enabled": true,
       "max": 50,

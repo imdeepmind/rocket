@@ -8,6 +8,7 @@ function buildConfig(dbFile: string): AppConfigInput {
   return {
     application: {
       name: 'Rocket E2E - Sessions & Profile',
+      baseURL: 'http://localhost:3000',
       logLevel: 'silent',
     },
     infrastructure: {
@@ -19,7 +20,6 @@ function buildConfig(dbFile: string): AppConfigInput {
     authentication: {
       enabled: true,
       secret: 'e2e-sessions-profile-better-auth-secret-32-chars!',
-      baseURL: 'http://localhost:3000',
       delivery: 'both',
       providers: {
         emailAndPassword: {

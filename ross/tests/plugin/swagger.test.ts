@@ -10,7 +10,11 @@ import {ResolvedAppConfig} from '@/interfaces/config';
 
 const baseConfig: ResolvedAppConfig = resolveConfig(
   {
-    application: {name: 'test', logLevel: 'error'},
+    application: {
+      name: 'test',
+      baseURL: 'https://auth.example.com',
+      logLevel: 'error',
+    },
     docs: {
       openapi: {
         enabled: true,
@@ -66,7 +70,6 @@ describe('Swagger Plugin', () => {
     app.appConfig.authentication = {
       enabled: true,
       secret: 'swagger-test-secret-must-be-32-chars!!',
-      baseURL: 'https://auth.example.com',
       trustedOrigins: [],
       delivery: 'both',
       session: {
@@ -116,7 +119,6 @@ describe('Swagger Plugin', () => {
     app.appConfig.authentication = {
       enabled: true,
       secret: 'swagger-test-secret-must-be-32-chars!!',
-      baseURL: 'https://auth.example.com',
       trustedOrigins: [],
       delivery: 'cookie',
       session: {

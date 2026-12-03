@@ -8,7 +8,6 @@ import {AppConfigInput} from '@/interfaces/config';
 const betterAuth = {
   enabled: true as const,
   secret: 'super-secret-better-auth-key-value-32chars!',
-  baseURL: 'https://auth.example.com',
   providers: {
     emailAndPassword: {
       enabled: true,
@@ -26,7 +25,7 @@ const betterAuth = {
 const buildConfig = (overrides: Partial<AppConfigInput> = {}) =>
   resolveConfig(
     {
-      application: {name: 'Redact Test'},
+      application: {name: 'Redact Test', baseURL: 'https://auth.example.com'},
       data: {
         models: {
           posts: {

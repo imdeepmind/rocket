@@ -21,6 +21,7 @@ import {
 const rawBaseConfig: AppConfig = {
   application: {
     name: 'Test App',
+    baseURL: 'http://localhost:3000',
     logLevel: 'info',
   },
   docs: {

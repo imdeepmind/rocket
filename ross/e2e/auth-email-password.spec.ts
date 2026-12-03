@@ -21,6 +21,7 @@ function buildEmailOtpConfig(
   return {
     application: {
       name: `Rocket E2E - ${delivery} Auth`,
+      baseURL: 'http://localhost:3000',
       logLevel: 'silent',
     },
     infrastructure: {
@@ -41,7 +42,6 @@ function buildEmailOtpConfig(
     authentication: {
       enabled: true,
       secret: 'e2e-email-otp-better-auth-secret-at-least-32-chars!',
-      baseURL: 'http://localhost:3000',
       delivery,
       providers: {
         emailAndPassword: {

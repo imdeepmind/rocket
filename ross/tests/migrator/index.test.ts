@@ -233,7 +233,6 @@ describe('migrateDatabase', () => {
       config.authentication = {
         enabled: true,
         secret: 'test-secret-with-minimum-32-characters-long',
-        baseURL: 'http://localhost:3000',
         trustedOrigins: [],
         delivery: 'cookie',
         session: {

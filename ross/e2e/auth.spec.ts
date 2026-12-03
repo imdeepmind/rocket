@@ -11,6 +11,7 @@ import {createE2EServer, E2EServer} from './helpers/server';
 const apiKeyE2EConfig: AppConfigInput = {
   application: {
     name: 'Rocket E2E - API Key Auth',
+    baseURL: 'http://localhost:3000',
     logLevel: 'warn',
     healthCheck: {
       enabled: true,
@@ -28,7 +29,6 @@ const apiKeyE2EConfig: AppConfigInput = {
   authentication: {
     enabled: true,
     secret: 'e2e-apikey-better-auth-secret-at-least-32-chars!',
-    baseURL: 'http://localhost:3000',
     apiKey: {
       enabled: true,
     },
@@ -308,6 +308,7 @@ test.describe.serial('Playwright E2E: API Key Authentication (api-key)', () => {
 const upAuthE2EConfig: AppConfigInput = {
   application: {
     name: 'Rocket E2E - UP Auth',
+    baseURL: 'http://localhost:3000',
     logLevel: 'warn',
   },
   infrastructure: {
@@ -326,7 +327,6 @@ const upAuthE2EConfig: AppConfigInput = {
   authentication: {
     enabled: true,
     secret: 'e2e-up-auth-jwt-secret-at-least-32-chars-long!',
-    baseURL: 'http://localhost:3000',
     delivery: 'both',
     providers: {
       emailAndPassword: {

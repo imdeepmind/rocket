@@ -1,6 +1,7 @@
 {
   "application": {
     "name": "Health Check Example API",
+    "baseURL": "http://localhost:3000",
     "healthCheck": {
       "enabled": true,
       "path": "/api/health"

@@ -38,9 +38,10 @@ ajv.addKeyword({
 const applicationSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['name'],
+  required: ['name', 'baseURL'],
   properties: {
     name: {type: 'string', minLength: 1},
+    baseURL: {type: 'string', format: 'uri'},
     logLevel: {
       type: 'string',
       enum: ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'],
@@ -754,11 +755,10 @@ const authenticationSchema = {
     {
       type: 'object',
       additionalProperties: false,
-      required: ['enabled', 'secret', 'baseURL'],
+      required: ['enabled', 'secret'],
       properties: {
         enabled: {const: true},
         secret: {type: 'string', minLength: 32},
-        baseURL: {type: 'string', format: 'uri'},
         trustedOrigins: {
           type: 'array',
           items: {type: 'string', format: 'uri'},

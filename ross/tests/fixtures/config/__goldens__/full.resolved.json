@@ -1,6 +1,7 @@
 {
   "application": {
     "name": "Rocket OSS",
+    "baseURL": "http://localhost:3000",
     "logLevel": "debug",
     "rateLimit": {
       "enabled": true,
@@ -1053,7 +1054,6 @@
   "authentication": {
     "enabled": true,
     "secret": "your-super-secret-key-must-be-long-enough",
-    "baseURL": "http://localhost:3000",
     "trustedOrigins": [],
     "delivery": "cookie",
     "session": {

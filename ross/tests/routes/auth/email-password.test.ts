@@ -67,7 +67,17 @@ describe('Email/Password, OTP & Session Auth Routes', () => {
 
     const config =
       options?.authEnabled === false
-        ? buildResolvedConfig({enabled: false})
+        ? buildResolvedConfig(
+            {enabled: false},
+            {
+              infrastructure: {
+                database: {
+                  engine: 'sqlite',
+                  connection: {url: dbPath},
+                },
+              },
+            },
+          )
         : buildEnabledAuth(
             {
               delivery: options?.delivery ?? 'both',

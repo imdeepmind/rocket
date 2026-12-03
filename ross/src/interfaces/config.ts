@@ -184,6 +184,7 @@ export interface HealthCheckConfig {
 
 export interface ApplicationConfig {
   name: string;
+  baseURL: string;
   logLevel: LogLevel;
   rateLimit?: RateLimitConfig;
   cors?: CorsConfig;
@@ -334,7 +335,6 @@ export interface AuthRateLimitConfig {
 export interface AuthenticationConfigInput {
   enabled?: boolean;
   secret?: string;
-  baseURL?: string;
   trustedOrigins?: string[];
   delivery?: AuthDeliveryMode;
   session?: AuthSessionConfig;
@@ -479,6 +479,7 @@ export interface ResolvedCorsConfig {
  */
 export interface ResolvedApplicationConfig {
   name: string;
+  baseURL: string;
   logLevel: LogLevel;
   rateLimit: ResolvedRateLimitConfig;
   cors: ResolvedCorsConfig;
@@ -627,7 +628,6 @@ export type ResolvedAuthenticationConfig =
   | {
       enabled: true;
       secret: string;
-      baseURL: string;
       trustedOrigins: string[];
       delivery: AuthDeliveryMode;
       session: ResolvedAuthSessionConfig;

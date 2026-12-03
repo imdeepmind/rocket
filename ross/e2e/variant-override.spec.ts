@@ -11,6 +11,7 @@ function getVariantTestConfig(
   return {
     application: {
       name: 'Rocket E2E - Variant Override',
+      baseURL: 'http://localhost:3000',
       logLevel: 'warn',
       ...(variantOverride !== undefined
         ? {dangerouslyOverrideDefaultVariant: variantOverride}
@@ -245,7 +246,6 @@ test.describe('Overridden Variant: Custom Endpoints & Authentication', () => {
         authentication: {
           enabled: true,
           secret: 'e2e-variant-override-secret-key-at-least-32-chars-long!',
-          baseURL: 'http://localhost:3000',
           delivery: 'both',
           providers: {
             emailAndPassword: {

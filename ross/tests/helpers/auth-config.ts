@@ -24,7 +24,6 @@ export const authModels: Record<string, ModelConfig> = {
 export const betterAuthConfig: AuthenticationConfigInput = {
   enabled: true,
   secret: TEST_AUTH_SECRET,
-  baseURL: TEST_AUTH_BASE_URL,
   delivery: 'both',
   providers: {
     emailAndPassword: {
@@ -40,7 +39,7 @@ export function buildResolvedConfig(
 ): ResolvedAppConfig {
   return resolveConfig(
     {
-      application: {name: 'Auth Test'},
+      application: {name: 'Auth Test', baseURL: TEST_AUTH_BASE_URL},
       data: {models: authModels},
       authentication,
       ...overrides,

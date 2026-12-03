@@ -106,7 +106,6 @@ describe('Social Sign-In & Linked Account Routes', () => {
     const config = buildEnabledAuth(
       {
         delivery: 'both',
-        baseURL: 'http://localhost:3000',
         trustedOrigins: ['http://localhost:3000'],
         session: {
           cookie: {
@@ -135,6 +134,10 @@ describe('Social Sign-In & Linked Account Routes', () => {
         },
       },
       {
+        application: {
+          name: 'Social Test',
+          baseURL: 'http://localhost:3000',
+        },
         infrastructure: {
           database: {
             engine: 'sqlite',

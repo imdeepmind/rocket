@@ -164,6 +164,7 @@ export function resolveApplication(
 
   return {
     name: input.name as string,
+    baseURL: input.baseURL as string,
     logLevel,
     rateLimit: {
       enabled: input.rateLimit?.enabled ?? DEFAULT_RATE_LIMIT.enabled,
@@ -447,7 +448,6 @@ export function resolveAuthentication(
   return {
     enabled: true,
     secret: input.secret ?? '',
-    baseURL: input.baseURL ?? '',
     trustedOrigins: input.trustedOrigins ? [...input.trustedOrigins] : [],
     delivery: input.delivery ?? 'cookie',
     session: {

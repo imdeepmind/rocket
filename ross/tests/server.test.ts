@@ -98,6 +98,7 @@ vi.mock('@/lib/server/welcome', () => ({
 const mockConfig: AppConfig = {
   application: {
     name: 'Test App',
+    baseURL: 'http://localhost:3000',
     logLevel: 'info',
   },
   infrastructure: {
@@ -197,7 +198,11 @@ describe('Server', () => {
     const fastifyMock = vi.mocked(Fastify);
     const customConfig: AppConfig = {
       ...mockConfig,
-      application: {name: 'Test App', logLevel: 'warn'},
+      application: {
+        name: 'Test App',
+        baseURL: 'http://localhost:3000',
+        logLevel: 'warn',
+      },
     };
 
     await startServer(resolve(customConfig, 'prod'));
@@ -640,6 +645,7 @@ describe('Server', () => {
         ...mockConfig,
         application: {
           name: 'Test App',
+          baseURL: 'http://localhost:3000',
           logLevel: 'info',
           rateLimit: {
             enabled: true,
@@ -673,6 +679,7 @@ describe('Server', () => {
         ...mockConfig,
         application: {
           name: 'Test App',
+          baseURL: 'http://localhost:3000',
           logLevel: 'info',
           rateLimit: {
             enabled: false,
@@ -698,6 +705,7 @@ describe('Server', () => {
         ...mockConfig,
         application: {
           name: 'Test App',
+          baseURL: 'http://localhost:3000',
           logLevel: 'info',
           cors: {
             enabled: true,
@@ -730,6 +738,7 @@ describe('Server', () => {
         ...mockConfig,
         application: {
           name: 'Test App',
+          baseURL: 'http://localhost:3000',
           logLevel: 'info',
           cors: {
             enabled: false,
@@ -755,7 +764,6 @@ describe('Server', () => {
         authentication: {
           enabled: true,
           secret: 'this-will-never-be-used-and-is-at-least-32-chars!',
-          baseURL: 'http://localhost:3000',
         },
       };
 

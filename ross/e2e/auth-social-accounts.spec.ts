@@ -8,6 +8,7 @@ function buildConfig(dbFile: string): AppConfigInput {
   return {
     application: {
       name: 'Rocket E2E - Social & Accounts',
+      baseURL: 'http://localhost:3000',
       logLevel: 'silent',
     },
     infrastructure: {
@@ -19,7 +20,6 @@ function buildConfig(dbFile: string): AppConfigInput {
     authentication: {
       enabled: true,
       secret: 'e2e-social-better-auth-secret-at-least-32-chars!',
-      baseURL: 'http://localhost:3000',
       trustedOrigins: ['http://localhost:3000'],
       delivery: 'both',
       providers: {

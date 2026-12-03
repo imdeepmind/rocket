@@ -14,7 +14,11 @@ function buildAppConfig(
   overrides?: Partial<ResolvedAppConfig>,
 ): ResolvedAppConfig {
   return {
-    application: {name: 'test', logLevel: 'error'},
+    application: {
+      name: 'test',
+      baseURL: 'https://auth.example.com',
+      logLevel: 'error',
+    },
     docs: {
       openapi: {
         enabled: false,
@@ -32,7 +36,6 @@ function buildAppConfig(
     authentication: {
       enabled: true,
       secret: 'test-better-auth-secret-minimum-32-chars!!',
-      baseURL: 'https://auth.example.com',
       trustedOrigins: [],
       delivery: 'cookie',
       session: {
@@ -101,6 +104,10 @@ describe('better-auth core bootstrap', () => {
     delete process.env.BETTER_AUTH_URL;
     const app = Fastify();
     app.appConfig = buildAppConfig({
+      application: {
+        name: 'test',
+        logLevel: 'error',
+      } as ResolvedAppConfig['application'],
       infrastructure: {
         database: pgConfig,
         cache: {engine: 'memory'},

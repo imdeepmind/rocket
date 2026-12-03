@@ -24,7 +24,6 @@ import {
 const betterAuthInput = {
   enabled: true,
   secret: 'a-very-long-secret-used-for-testing-purposes!!',
-  baseURL: 'https://auth.example.com',
 } as const;
 
 const simpleUserModel = {
@@ -36,7 +35,7 @@ const simpleUserModel = {
 
 function devInput(overrides: Partial<AppConfigInput> = {}): AppConfigInput {
   return {
-    application: {name: 'rocket'},
+    application: {name: 'rocket', baseURL: 'https://auth.example.com'},
     data: {models: {}},
     ...overrides,
   };
@@ -52,6 +51,7 @@ test('minimal dev config resolves every section densely', () => {
   // application
   expect(config.application).toEqual({
     name: 'rocket',
+    baseURL: 'https://auth.example.com',
     logLevel: 'info',
     rateLimit: {
       enabled: false,
@@ -847,7 +847,7 @@ test('better-auth config resolves defaults and injects core auth models', () => 
   if (!auth.enabled) throw new Error('authentication should be enabled');
 
   expect(auth.secret).toBe(betterAuthInput.secret);
-  expect(auth.baseURL).toBe(betterAuthInput.baseURL);
+  expect(config.application.baseURL).toBe('https://auth.example.com');
   expect(auth.delivery).toBe('cookie');
   expect(auth.trustedOrigins).toEqual([]);
   expect(auth.session.expiresIn).toBe('7d');

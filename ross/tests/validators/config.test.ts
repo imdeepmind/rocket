@@ -63,6 +63,7 @@ const getDefaultModelConfig = (): Record<string, ModelConfig> => {
 const rawBaseConfig: AppConfig = {
   application: {
     name: 'Test App',
+    baseURL: 'http://localhost:3000',
     logLevel: 'info',
   },
   docs: {
@@ -2063,7 +2064,10 @@ describe('validateValidApplicationConfig', () => {
   ])('Scenario: $name . should return', ({patch}) => {
     const config: AppConfig = {
       ...validBaseConfig,
-      application: patch as AppConfig['application'],
+      application: {
+        baseURL: 'http://localhost:3000',
+        ...patch,
+      } as AppConfig['application'],
     };
 
     expect(validateConfig(config as unknown as AppConfig)).toMatchObject({
@@ -3656,6 +3660,7 @@ describe('validateCacheOptional', () => {
       ...validBaseConfig,
       application: {
         name: 'Test App',
+        baseURL: 'http://localhost:3000',
         logLevel: 'info',
       },
     };
@@ -3872,7 +3877,7 @@ describe('validateValidmodelConfig', () => {
 });
 
 const authBase = () => ({
-  application: {name: 'Auth Test'},
+  application: {name: 'Auth Test', baseURL: 'https://auth.example.com'},
   data: {
     models: {
       posts: {
@@ -3889,7 +3894,6 @@ const authBase = () => ({
   authentication: {
     enabled: true as const,
     secret: 'this-is-a-long-enough-secret-key!!',
-    baseURL: 'https://auth.example.com',
   },
 });
 
@@ -3907,7 +3911,7 @@ describe('validateInvalidAuthConfig', () => {
     {
       name: 'missing secret when enabled',
       patch: {
-        authentication: {enabled: true, baseURL: 'https://auth.example.com'},
+        authentication: {enabled: true},
       },
       expected: "/authentication must have required property 'secret'",
     },
@@ -3924,12 +3928,12 @@ describe('validateInvalidAuthConfig', () => {
     {
       name: 'non-https baseURL outside localhost',
       patch: {
-        authentication: {
-          ...authBase().authentication,
+        application: {
+          name: 'Auth Test',
           baseURL: 'http://auth.example.com',
         },
       },
-      expected: '/authentication/baseURL: must use https',
+      expected: '/application/baseURL: must use https',
     },
     {
       name: 'invalid delivery mode',
@@ -4034,9 +4038,12 @@ describe('validateValidAuthConfig', () => {
   it('accepts valid better-auth config with localhost http baseURL', () => {
     const config = {
       ...authBase(),
+      application: {
+        name: 'Auth Test',
+        baseURL: 'http://localhost:3000',
+      },
       authentication: {
         ...authBase().authentication,
-        baseURL: 'http://localhost:3000',
         trustedOrigins: ['http://127.0.0.1:5173'],
         delivery: 'both',
         apiKey: {enabled: true},
@@ -4740,7 +4747,7 @@ describe('validateResolvedConfigShapes', () => {
   it('validates a resolved minimal configuration', () => {
     const resolved = resolveConfig(
       {
-        application: {name: 'Minimal App'},
+        application: {name: 'Minimal App', baseURL: 'http://localhost:3000'},
         data: {models: getDefaultModelConfig()},
       },
       {mode: 'dev'},
@@ -4754,26 +4761,32 @@ describe('validateResolvedConfigShapes', () => {
   it('validateAuthConstraints rejects missing secret, missing baseURL, and invalid baseURL', () => {
     const errors = validateAuthConstraints({
       ...rawBaseConfig,
+      application: {
+        ...rawBaseConfig.application,
+        baseURL: '',
+      },
       authentication: {
         enabled: true,
         secret: '',
-        baseURL: '',
         providers: {emailAndPassword: {enabled: true}},
       },
     } as unknown as AppConfig);
     expect(errors).toEqual(
       expect.arrayContaining([
         expect.stringContaining('/authentication/secret'),
-        expect.stringContaining('/authentication/baseURL'),
+        expect.stringContaining('/application/baseURL'),
       ]),
     );
 
     const urlErrors = validateAuthConstraints({
       ...rawBaseConfig,
+      application: {
+        ...rawBaseConfig.application,
+        baseURL: 'not-a-valid-url',
+      },
       authentication: {
         enabled: true,
         secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-        baseURL: 'not-a-valid-url',
         trustedOrigins: [''],
         providers: {emailAndPassword: {enabled: true}},
       },
@@ -4794,7 +4807,6 @@ describe('validateResolvedConfigShapes', () => {
           authentication: {
             enabled: true,
             secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-            baseURL: 'http://localhost:3000',
             providers: {emailAndPassword: {enabled: true}},
           },
           apis: {
@@ -4816,7 +4828,6 @@ describe('validateResolvedConfigShapes', () => {
         authentication: {
           enabled: true,
           secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-          baseURL: 'http://localhost:3000',
           providers: {emailAndPassword: {enabled: true}},
         },
         rbac: {
@@ -4846,7 +4857,6 @@ describe('validateResolvedConfigShapes', () => {
         authentication: {
           enabled: true,
           secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-          baseURL: 'http://localhost:3000',
           apiKey: {enabled: true},
           mfa: {enabled: true},
           providers: {emailAndPassword: {enabled: true}},
@@ -4873,7 +4883,6 @@ describe('validateResolvedConfigShapes', () => {
         authentication: {
           enabled: true,
           secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-          baseURL: 'http://localhost:3000',
           trustedOrigins: ['https://app.example.com'],
           delivery: 'bearer',
           session: {

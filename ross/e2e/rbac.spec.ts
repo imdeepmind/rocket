@@ -9,6 +9,7 @@ import {createE2EServer, E2EServer, stubE2ESession} from './helpers/server';
 const rbacE2EConfig: AppConfigInput = {
   application: {
     name: 'Rocket E2E - RBAC',
+    baseURL: 'http://localhost:3000',
     logLevel: 'warn',
   },
   infrastructure: {
@@ -27,7 +28,6 @@ const rbacE2EConfig: AppConfigInput = {
   authentication: {
     enabled: true,
     secret: 'e2e-rbac-super-secret-jwt-key-for-testing-at-least-32-chars!',
-    baseURL: 'http://localhost:3000',
     delivery: 'both',
     providers: {
       emailAndPassword: {
@@ -865,6 +865,7 @@ test.describe
   const disabledRbacConfig: AppConfigInput = {
     application: {
       name: 'Rocket E2E - Disabled RBAC',
+      baseURL: 'http://localhost:3000',
       logLevel: 'warn',
     },
     infrastructure: {
@@ -884,7 +885,6 @@ test.describe
       enabled: true,
       secret:
         'disabled-rbac-super-secret-jwt-key-for-testing-at-least-32-chars!',
-      baseURL: 'http://localhost:3000',
       delivery: 'both',
       providers: {
         emailAndPassword: {

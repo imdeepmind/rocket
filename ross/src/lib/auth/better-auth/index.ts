@@ -59,7 +59,7 @@ export function createAuth(fastify: FastifyInstance) {
       ? authentication.secret
       : DEFAULT_DEV_SECRET;
   const baseURL =
-    (authentication.enabled && authentication.baseURL) ||
+    fastify.appConfig.application.baseURL ||
     process.env.BETTER_AUTH_URL ||
     'http://localhost:3000';
   const trustedOrigins = authentication.enabled

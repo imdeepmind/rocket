@@ -13,6 +13,7 @@ import {createE2EServer, E2EServer} from './helpers/server';
 const customEndpointsE2EConfig: AppConfigInput = {
   application: {
     name: 'Rocket E2E - Custom Endpoints',
+    baseURL: 'http://localhost:3000',
     logLevel: 'warn',
     dangerouslyOverrideDefaultVariant: 'v1',
     cors: {
@@ -54,7 +55,6 @@ const customEndpointsE2EConfig: AppConfigInput = {
   authentication: {
     enabled: true,
     secret: 'e2e-custom-endpoints-super-secret-jwt-key-min-32-chars!',
-    baseURL: 'http://localhost:3000',
     delivery: 'both',
     providers: {
       emailAndPassword: {

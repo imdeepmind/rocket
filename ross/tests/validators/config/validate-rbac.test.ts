@@ -48,6 +48,7 @@ const getDefaultModelConfig = (): Record<string, ModelConfig> => ({
 const createBaseConfig = (): AppConfig => ({
   application: {
     name: 'Test App',
+    baseURL: 'http://localhost:3000',
     logLevel: 'info',
   },
   docs: {
@@ -66,7 +67,6 @@ const createBaseConfig = (): AppConfig => ({
   authentication: {
     enabled: true,
     secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-    baseURL: 'http://localhost:3000',
   },
 });
 
@@ -483,14 +483,13 @@ describe('Static RBAC Constraint Validation (validateRbacConstraints)', () => {
 
   it('validates resolved configuration via resolveAndValidateConfig', () => {
     const raw: AppConfigInput = {
-      application: {name: 'Full RBAC App'},
+      application: {name: 'Full RBAC App', baseURL: 'http://localhost:3000'},
       infrastructure: {database: getDefaultDatabaseConfig()},
       integrations: {email: {provider: 'dummy'}},
       data: {models: getDefaultModelConfig()},
       authentication: {
         enabled: true,
         secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
-        baseURL: 'http://localhost:3000',
       },
       rbac: createValidRbacConfig(),
       apis: {

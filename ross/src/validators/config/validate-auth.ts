@@ -47,15 +47,15 @@ function validateAuthConstraints(config: AppConfig): string[] {
     );
   }
 
-  if (!authentication.baseURL) {
+  if (!config.application?.baseURL) {
     errors.push(
-      '/authentication/baseURL: baseURL is required when authentication is enabled',
+      '/application/baseURL: baseURL is required when authentication is enabled',
     );
   } else {
     validateAbsoluteUrl(
       errors,
-      authentication.baseURL,
-      '/authentication/baseURL',
+      config.application.baseURL,
+      '/application/baseURL',
     );
   }
 
