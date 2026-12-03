@@ -70,7 +70,7 @@ export function createAuth(fastify: FastifyInstance) {
     : undefined;
 
   const emailAndPasswordConfig = authentication.enabled
-    ? authentication.providers.emailAndPassword
+    ? authentication.providers?.emailAndPassword
     : undefined;
   const includeBearer =
     !authentication.enabled ||
@@ -94,7 +94,7 @@ export function createAuth(fastify: FastifyInstance) {
               enabled: true,
             },
             expiresIn: Math.floor(
-              parseDuration(emailAndPasswordConfig.otpExpiresIn) / 1000,
+              parseDuration(emailAndPasswordConfig.otpExpiresIn ?? '5m') / 1000,
             ),
             sendVerificationOTP: async ({email, otp, type}) => {
               await sendOtpEmail(
@@ -115,7 +115,7 @@ export function createAuth(fastify: FastifyInstance) {
             otpOptions: {
               period: Math.max(
                 1,
-                Math.round(parseDuration(mfaConfig.otpPeriod) / 60_000),
+                Math.round(parseDuration(mfaConfig.otpPeriod ?? '5m') / 60_000),
               ),
               sendOTP: async ({user, otp}) => {
                 await sendOtpEmail(
@@ -167,7 +167,9 @@ export function createAuth(fastify: FastifyInstance) {
             {
               clientId: cfg.clientId,
               clientSecret: cfg.clientSecret,
-              ...(cfg.scopes.length > 0 ? {scope: cfg.scopes} : {}),
+              ...(cfg.scopes && cfg.scopes.length > 0
+                ? {scope: cfg.scopes}
+                : {}),
               redirectURI: `${normalizedBaseURL}/api/auth/sso/callback/${provider}`,
             },
           ]),
@@ -189,9 +191,9 @@ export function createAuth(fastify: FastifyInstance) {
           advanced: {
             ...(cookieConfig.prefix ? {cookiePrefix: cookieConfig.prefix} : {}),
             defaultCookieAttributes: {
-              secure: cookieConfig.secure,
-              httpOnly: cookieConfig.httpOnly,
-              sameSite: cookieConfig.sameSite,
+              secure: cookieConfig.secure ?? false,
+              httpOnly: cookieConfig.httpOnly ?? true,
+              sameSite: cookieConfig.sameSite ?? 'lax',
               ...(cookieConfig.domain ? {domain: cookieConfig.domain} : {}),
             },
           },
@@ -220,14 +222,14 @@ export function createAuth(fastify: FastifyInstance) {
     },
     emailAndPassword: emailAndPasswordConfig
       ? {
-          enabled: emailAndPasswordConfig.enabled,
+          enabled: emailAndPasswordConfig.enabled ?? false,
           requireEmailVerification:
-            emailAndPasswordConfig.requireEmailVerification,
-          minPasswordLength: emailAndPasswordConfig.minPasswordLength,
-          maxPasswordLength: emailAndPasswordConfig.maxPasswordLength,
+            emailAndPasswordConfig.requireEmailVerification ?? true,
+          minPasswordLength: emailAndPasswordConfig.minPasswordLength ?? 8,
+          maxPasswordLength: emailAndPasswordConfig.maxPasswordLength ?? 128,
         }
       : {
-          enabled: true,
+          enabled: false,
         },
     plugins,
   });

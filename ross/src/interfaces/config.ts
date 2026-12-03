@@ -625,17 +625,10 @@ export interface ResolvedAuthRateLimitConfig {
 
 export type ResolvedAuthenticationConfig =
   | {enabled: false}
-  | {
+  | (AuthenticationConfigInput & {
       enabled: true;
       secret: string;
-      trustedOrigins: string[];
-      delivery: AuthDeliveryMode;
-      session: ResolvedAuthSessionConfig;
-      providers: ResolvedAuthProvidersConfig;
-      apiKey: ResolvedApiKeyAuthConfig;
-      mfa: ResolvedMfaAuthConfig;
-      rateLimit: ResolvedAuthRateLimitConfig;
-    };
+    });
 
 export interface ResolvedAppConfig {
   application: ResolvedApplicationConfig;

@@ -12,7 +12,7 @@ export default fp(
     if (authentication.enabled) {
       const securitySchemes: Record<string, unknown> = {};
 
-      if (authentication.apiKey.enabled) {
+      if (authentication.apiKey?.enabled) {
         securitySchemes.apiKeyAuth = {
           type: 'apiKey',
           name: 'x-api-key',
@@ -20,7 +20,9 @@ export default fp(
         };
       }
 
-      if (authentication.delivery !== 'cookie') {
+      const delivery = authentication.delivery ?? 'cookie';
+
+      if (delivery !== 'cookie') {
         securitySchemes.bearerAuth = {
           type: 'http',
           scheme: 'bearer',
@@ -28,10 +30,10 @@ export default fp(
         };
       }
 
-      if (authentication.delivery !== 'bearer') {
+      if (delivery !== 'bearer') {
         securitySchemes.cookieAuth = {
           type: 'apiKey',
-          name: `${authentication.session.cookie.prefix ?? 'better-auth'}.session_token`,
+          name: `${authentication.session?.cookie?.prefix ?? 'better-auth'}.session_token`,
           in: 'cookie',
         };
       }

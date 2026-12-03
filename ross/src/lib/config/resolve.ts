@@ -437,71 +437,11 @@ export function resolveData(
 export function resolveAuthentication(
   input: AuthenticationConfigInput | undefined,
 ): ResolvedAuthenticationConfig {
-  if (!input || input.enabled !== true) {
+  if (input === undefined) {
     return {...DEFAULT_AUTH_DISABLED};
   }
 
-  const emailAndPassword = input.providers?.emailAndPassword;
-  const social = input.providers?.social ?? {};
-  const sessionCookie = input.session?.cookie;
-
-  return {
-    enabled: true,
-    secret: input.secret ?? '',
-    trustedOrigins: input.trustedOrigins ? [...input.trustedOrigins] : [],
-    delivery: input.delivery ?? 'cookie',
-    session: {
-      expiresIn: input.session?.expiresIn ?? DEFAULT_SESSION_EXPIRES_IN,
-      updateAge: input.session?.updateAge ?? DEFAULT_SESSION_UPDATE_AGE,
-      storeInDatabase: input.session?.storeInDatabase ?? true,
-      cookie: {
-        ...(sessionCookie?.prefix ? {prefix: sessionCookie.prefix} : {}),
-        secure: sessionCookie?.secure ?? false,
-        httpOnly: sessionCookie?.httpOnly ?? true,
-        sameSite: sessionCookie?.sameSite ?? 'lax',
-        ...(sessionCookie?.domain ? {domain: sessionCookie.domain} : {}),
-      },
-    },
-    providers: {
-      emailAndPassword: {
-        enabled: emailAndPassword?.enabled ?? true,
-        requireEmailVerification:
-          emailAndPassword?.requireEmailVerification ?? true,
-        minPasswordLength:
-          emailAndPassword?.minPasswordLength ?? DEFAULT_MIN_PASSWORD_LENGTH,
-        maxPasswordLength:
-          emailAndPassword?.maxPasswordLength ?? DEFAULT_MAX_PASSWORD_LENGTH,
-        otpExpiresIn: emailAndPassword?.otpExpiresIn ?? DEFAULT_OTP_PERIOD,
-      },
-      social: Object.fromEntries(
-        Object.entries(social).map(([name, provider]) => [
-          name,
-          {
-            clientId: provider.clientId,
-            clientSecret: provider.clientSecret,
-            scopes: provider.scopes ? [...provider.scopes] : [],
-          },
-        ]),
-      ),
-    },
-    apiKey: {
-      enabled: input.apiKey?.enabled ?? false,
-      ...(input.apiKey?.defaultExpiresIn
-        ? {defaultExpiresIn: input.apiKey.defaultExpiresIn}
-        : {}),
-      ...(input.apiKey?.prefix ? {prefix: input.apiKey.prefix} : {}),
-    },
-    mfa: {
-      enabled: input.mfa?.enabled ?? false,
-      otpPeriod: input.mfa?.otpPeriod ?? DEFAULT_OTP_PERIOD,
-      ...(input.mfa?.issuer ? {issuer: input.mfa.issuer} : {}),
-    },
-    rateLimit: {
-      enabled: input.rateLimit?.enabled ?? false,
-      window: input.rateLimit?.window ?? DEFAULT_AUTH_RATE_LIMIT_WINDOW,
-      max: input.rateLimit?.max ?? DEFAULT_AUTH_RATE_LIMIT_MAX,
-    },
-  };
+  return structuredClone(input) as ResolvedAuthenticationConfig;
 }
 
 // ---------------------------------------------------------------------------

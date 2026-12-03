@@ -136,11 +136,13 @@ describe('better-auth sqlite round-trip', () => {
       customEndpoints: {},
       authentication: {
         enabled: true,
-        jwtSecret: 'round-trip-secret-must-be-at-least-32-chars!',
-        accessTokenExpiration: '15m',
-        refreshTokenExpiration: '7d',
-        sessionStorage: 'db',
-        providers: [],
+        secret: 'round-trip-secret-must-be-at-least-32-chars!',
+        providers: {
+          emailAndPassword: {
+            enabled: true,
+            requireEmailVerification: false,
+          },
+        },
       },
       integrations: {},
       apiVariants: {},

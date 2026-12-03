@@ -46,15 +46,17 @@ export function buildSecurityArray(
     return security;
   }
 
-  if (config.authentication.apiKey.enabled) {
+  if (config.authentication.apiKey?.enabled) {
     security.push({apiKeyAuth: []});
   }
 
-  if (config.authentication.delivery !== 'cookie') {
+  const delivery = config.authentication.delivery ?? 'cookie';
+
+  if (delivery !== 'cookie') {
     security.push({bearerAuth: []});
   }
 
-  if (config.authentication.delivery !== 'bearer') {
+  if (delivery !== 'bearer') {
     security.push({cookieAuth: []});
   }
 

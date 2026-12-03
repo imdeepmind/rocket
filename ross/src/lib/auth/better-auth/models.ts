@@ -113,7 +113,7 @@ function buildUserModel(
     updatedAt: {type: 'datetime', nullable: false},
   });
 
-  if (authentication.mfa.enabled) {
+  if (authentication.mfa?.enabled) {
     coreFields.twoFactorEnabled = makeField({
       type: 'boolean',
       nullable: false,
@@ -326,11 +326,11 @@ export function buildInjectedAuthModels(params: {
     verifications: markInjectedAuthModel(buildVerificationModel()),
   };
 
-  if (authentication.apiKey.enabled) {
+  if (authentication.apiKey?.enabled) {
     models.apikeys = markInjectedAuthModel(buildApiKeyModel());
   }
 
-  if (authentication.mfa.enabled) {
+  if (authentication.mfa?.enabled) {
     models.twoFactors = markInjectedAuthModel(buildTwoFactorModel());
   }
 

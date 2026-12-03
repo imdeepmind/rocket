@@ -43,7 +43,9 @@ export function redactConfig(config: ResolvedAppConfig): ResolvedAppConfig {
       authentication.secret = REDACTED;
     }
 
-    for (const provider of Object.values(authentication.providers.social)) {
+    for (const provider of Object.values(
+      authentication.providers?.social ?? {},
+    )) {
       provider.clientSecret = REDACTED;
     }
   }

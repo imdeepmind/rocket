@@ -848,18 +848,11 @@ test('better-auth config resolves defaults and injects core auth models', () => 
 
   expect(auth.secret).toBe(betterAuthInput.secret);
   expect(config.application.baseURL).toBe('https://auth.example.com');
-  expect(auth.delivery).toBe('cookie');
-  expect(auth.trustedOrigins).toEqual([]);
-  expect(auth.session.expiresIn).toBe('7d');
-  expect(auth.session.updateAge).toBe('1d');
-  expect(auth.session.storeInDatabase).toBe(true);
-  expect(auth.session.cookie.httpOnly).toBe(true);
-  expect(auth.session.cookie.sameSite).toBe('lax');
-  expect(auth.providers.emailAndPassword.enabled).toBe(true);
-  expect(auth.providers.emailAndPassword.requireEmailVerification).toBe(true);
-  expect(auth.apiKey.enabled).toBe(false);
-  expect(auth.mfa.enabled).toBe(false);
-  expect(auth.rateLimit.enabled).toBe(false);
+  expect(auth).toEqual(betterAuthInput);
+  expect(config.data.models.users).toBeDefined();
+  expect(config.data.models.sessions).toBeDefined();
+  expect(config.data.models.accounts).toBeDefined();
+  expect(config.data.models.verifications).toBeDefined();
 
   expect(Object.keys(config.data.models).sort()).toEqual([
     'accounts',

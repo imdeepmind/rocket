@@ -3894,6 +3894,9 @@ const authBase = () => ({
   authentication: {
     enabled: true as const,
     secret: 'this-is-a-long-enough-secret-key!!',
+    providers: {
+      emailAndPassword: {enabled: true},
+    },
   },
 });
 
@@ -3914,6 +3917,31 @@ describe('validateInvalidAuthConfig', () => {
         authentication: {enabled: true},
       },
       expected: "/authentication must have required property 'secret'",
+    },
+    {
+      name: 'no auth method enabled',
+      patch: {
+        integrations: {},
+        authentication: {
+          enabled: true,
+          secret: 'this-is-a-long-enough-secret-key!!',
+        },
+      },
+      expected:
+        '/authentication/providers: at least one authentication method must be enabled',
+    },
+    {
+      name: 'unknown provider key (e.g. emailPassword typo)',
+      patch: {
+        authentication: {
+          enabled: true,
+          secret: 'this-is-a-long-enough-secret-key!!',
+          providers: {
+            emailPassword: {enabled: true},
+          },
+        },
+      },
+      expected: '/authentication/providers must NOT have additional properties',
     },
     {
       name: 'short secret',

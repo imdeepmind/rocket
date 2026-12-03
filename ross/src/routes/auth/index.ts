@@ -62,7 +62,7 @@ export function registerAuthRoutes(
   registerAccountsLinkRoute(app, config);
   registerAccountsUnlinkRoute(app, config);
 
-  if (config.authentication.providers.emailAndPassword.enabled) {
+  if (config.authentication.providers?.emailAndPassword?.enabled) {
     registerRegisterRoute(app, config);
     registerLoginRoute(app, config);
     registerVerifyEmailSendRoute(app, config);
@@ -75,7 +75,7 @@ export function registerAuthRoutes(
     registerEmailChangeConfirmRoute(app, config);
   }
 
-  if (config.authentication.mfa.enabled) {
+  if (config.authentication.mfa?.enabled) {
     registerMfaEnableRoute(app, config);
     registerMfaDisableRoute(app, config);
     registerMfaOtpSendRoute(app, config);
@@ -86,7 +86,7 @@ export function registerAuthRoutes(
     registerMfaBackupCodesVerifyRoute(app, config);
   }
 
-  if (config.authentication.apiKey.enabled) {
+  if (config.authentication.apiKey?.enabled) {
     registerApiKeysCreateRoute(app, config);
     registerApiKeysListRoute(app, config);
     registerApiKeysGetRoute(app, config);
@@ -94,7 +94,7 @@ export function registerAuthRoutes(
     registerApiKeysDeleteRoute(app, config);
   }
 
-  if (Object.keys(config.authentication.providers.social).length > 0) {
+  if (Object.keys(config.authentication.providers?.social ?? {}).length > 0) {
     registerSsoSignInRoute(app, config);
     registerSsoCallbackRoute(app, config);
   }

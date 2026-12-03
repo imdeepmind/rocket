@@ -73,9 +73,9 @@ describe('redactConfig', () => {
     );
 
     if (redacted.authentication.enabled) {
-      expect(redacted.authentication.providers.social.google.clientSecret).toBe(
-        '***',
-      );
+      expect(
+        redacted.authentication.providers?.social?.google?.clientSecret,
+      ).toBe('***');
     }
   });
 

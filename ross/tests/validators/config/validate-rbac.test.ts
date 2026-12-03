@@ -67,6 +67,9 @@ const createBaseConfig = (): AppConfig => ({
   authentication: {
     enabled: true,
     secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+    providers: {
+      emailAndPassword: {enabled: true},
+    },
   },
 });
 
@@ -490,6 +493,9 @@ describe('Static RBAC Constraint Validation (validateRbacConstraints)', () => {
       authentication: {
         enabled: true,
         secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+        providers: {
+          emailAndPassword: {enabled: true},
+        },
       },
       rbac: createValidRbacConfig(),
       apis: {

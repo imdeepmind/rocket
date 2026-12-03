@@ -68,7 +68,7 @@ function validateAuthConstraints(config: AppConfig): string[] {
   });
 
   const emailAndPassword = authentication.providers?.emailAndPassword;
-  const emailAndPasswordEnabled = emailAndPassword?.enabled !== false;
+  const emailAndPasswordEnabled = emailAndPassword?.enabled === true;
 
   if (
     emailAndPassword?.minPasswordLength !== undefined &&

@@ -90,11 +90,13 @@ function buildDialectApp(engine: 'postgres' | 'mysql') {
     customEndpoints: {},
     authentication: {
       enabled: true,
-      jwtSecret: 'dialect-adapter-secret-at-least-32-characters!!',
-      accessTokenExpiration: '15m',
-      refreshTokenExpiration: '7d',
-      sessionStorage: 'db',
-      providers: [],
+      secret: 'dialect-adapter-secret-at-least-32-characters!!',
+      providers: {
+        emailAndPassword: {
+          enabled: true,
+          requireEmailVerification: false,
+        },
+      },
     },
     integrations: {},
     apiVariants: {},

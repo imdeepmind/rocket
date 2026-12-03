@@ -1054,39 +1054,15 @@
   "authentication": {
     "enabled": true,
     "secret": "your-super-secret-key-must-be-long-enough",
-    "trustedOrigins": [],
     "delivery": "cookie",
-    "session": {
-      "expiresIn": "7d",
-      "updateAge": "1d",
-      "storeInDatabase": true,
-      "cookie": {
-        "secure": false,
-        "httpOnly": true,
-        "sameSite": "lax"
-      }
-    },
     "providers": {
       "emailAndPassword": {
         "enabled": true,
-        "requireEmailVerification": false,
-        "minPasswordLength": 8,
-        "maxPasswordLength": 128,
-        "otpExpiresIn": "5m"
-      },
-      "social": {}
-    },
-    "apiKey": {
-      "enabled": false
+        "requireEmailVerification": false
+      }
     },
     "mfa": {
-      "enabled": true,
-      "otpPeriod": "5m"
-    },
-    "rateLimit": {
-      "enabled": false,
-      "window": 60,
-      "max": 100
+      "enabled": true
     }
   },
   "integrations": {
