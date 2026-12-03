@@ -84,9 +84,7 @@ function validateFieldConstraints(config: AppConfig): string[] {
     Object.keys(config.data.models).length === 0 &&
     !config.authentication?.enabled
   ) {
-    errors.push(
-      '/data/models: must have at least one model when authentication is disabled',
-    );
+    errors.push('/data/models: must have at least one model');
     return errors;
   }
 

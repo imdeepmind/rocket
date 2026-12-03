@@ -4061,7 +4061,7 @@ describe('validateValidAuthConfig', () => {
       data: {models: {}},
     };
     expect(() => validateConfig(config as unknown as AppConfig)).toThrow(
-      '/data/models: must have at least one model when authentication is disabled',
+      '/data/models: must have at least one model',
     );
   });
 });

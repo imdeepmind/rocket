@@ -65,4 +65,95 @@ describe('migrateDatabase (real sqlite)', () => {
       fs.rmSync(tmpDir, {recursive: true, force: true});
     }
   });
+
+  it('handles rename_or_create and confirm_data_loss via --hints and --force', async () => {
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'ross-migrate-hints-'),
+    );
+    const dbPath = path.join(tmpDir, 'test.db');
+
+    const seedDb = new Database(dbPath);
+    seedDb.exec('CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT);');
+    seedDb.exec("INSERT INTO posts (id, title) VALUES (1, 'hello');");
+    seedDb.close();
+
+    try {
+      const {default: migrateDatabase} = await import('@/migrator/index');
+      const {resolveModel} = await import('@/lib/config/resolve');
+
+      const config = {
+        application: {name: 'test-app', logLevel: 'silent'},
+        infrastructure: {
+          database: {
+            engine: 'sqlite',
+            connection: {url: dbPath},
+          },
+          cache: {engine: 'memory'},
+        },
+        data: {
+          models: {
+            notes: resolveModel({
+              timestamps: false,
+              fields: {
+                id: {type: 'integer', primaryKey: true, autoIncrement: true},
+                title: {type: 'string', nullable: true},
+              },
+            }),
+          },
+        },
+        routes: {},
+      } as unknown as Parameters<typeof migrateDatabase>[0];
+
+      // 1. Non-interactive without hints or force fails with actionable guidance
+      await expect(
+        migrateDatabase(config, {interactive: false}),
+      ).rejects.toThrow(/--hints|--force/);
+
+      // 2. Explicit rename hint preserves data in renamed table
+      await migrateDatabase(config, {
+        interactive: false,
+        hints: [
+          {
+            type: 'rename',
+            kind: 'table',
+            from: ['public', 'posts'],
+            to: ['public', 'notes'],
+          },
+        ],
+      });
+
+      const afterRename = new Database(dbPath);
+      const rows = afterRename.prepare('SELECT id, title FROM notes').all();
+      afterRename.close();
+      expect(rows).toEqual([{id: 1, title: 'hello'}]);
+
+      // 3. Force mode auto-resolves new table + non-empty dropped table
+      const config2 = {
+        ...config,
+        data: {
+          models: {
+            articles: resolveModel({
+              timestamps: false,
+              fields: {
+                id: {type: 'integer', primaryKey: true, autoIncrement: true},
+              },
+            }),
+          },
+        },
+      } as unknown as Parameters<typeof migrateDatabase>[0];
+
+      await migrateDatabase(config2, {interactive: false, force: true});
+
+      const afterForce = new Database(dbPath);
+      const tables = afterForce
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='articles'",
+        )
+        .all();
+      afterForce.close();
+      expect(tables).toHaveLength(1);
+    } finally {
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+    }
+  });
 });
