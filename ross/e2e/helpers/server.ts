@@ -15,6 +15,7 @@ import {resolveAndValidateConfig} from '@/lib/config/pipeline';
 import {RouteInfo} from '@/lib/server/welcome';
 
 import {AppConfigInput} from '@/interfaces/config';
+import {HintRecord} from '@/interfaces/migrations';
 
 export interface E2EServer {
   app: FastifyInstance;
@@ -29,6 +30,7 @@ export interface CreateE2EServerOptions {
   migrate?: boolean;
   dangerouslyAllowDdl?: boolean;
   configDir?: string;
+  migrateHints?: HintRecord[];
 }
 
 function cleanDbFiles(dbFile: string): void {
@@ -87,7 +89,10 @@ export async function createE2EServer(
         : undefined,
     );
     if (migrate) {
-      await migrateDatabase(resolvedConfig);
+      await migrateDatabase(
+        resolvedConfig,
+        options.migrateHints ? {hints: options.migrateHints} : undefined,
+      );
     }
     const serverResult = await startServer(resolvedConfig);
     app = serverResult.app;

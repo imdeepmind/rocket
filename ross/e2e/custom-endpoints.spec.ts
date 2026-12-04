@@ -6,9 +6,7 @@ import {buildFunctions} from '@/lib/functions/builder';
 
 import {AppConfig, AppConfigInput} from '@/interfaces/config';
 
-import {sha256} from '@/utils/hash';
-
-import {createE2EServer, E2EServer} from './helpers/server';
+import {createE2EServer, E2EServer, stubE2ESession} from './helpers/server';
 
 const customEndpointsE2EConfig: AppConfigInput = {
   application: {
@@ -49,7 +47,11 @@ const customEndpointsE2EConfig: AppConfigInput = {
   },
   integrations: {
     email: {
-      provider: 'dummy',
+      provider: 'sendgrid',
+      config: {
+        apiKey: 'SG.e2e-test-key',
+        fromEmail: 'noreply@example.com',
+      },
     },
   },
   authentication: {
@@ -83,21 +85,6 @@ const customEndpointsE2EConfig: AppConfigInput = {
   },
   data: {
     models: {
-      users: {
-        fields: {
-          id: {
-            type: 'integer',
-            primaryKey: true,
-            autoIncrement: true,
-            nullable: false,
-          },
-          email: {type: 'string', unique: true, nullable: false},
-          password: {type: 'string', nullable: false, secret: true},
-          role: {type: 'string', nullable: false, default: 'viewer'},
-          provider: {type: 'string', nullable: true},
-          is_active: {type: 'boolean', default: true},
-        },
-      },
       projects: {
         fields: {
           id: {
@@ -348,22 +335,7 @@ test.describe('Custom Endpoints E2E Suite (SQL & Functions)', () => {
     // 2. Start E2E Server
     server = await createE2EServer(customEndpointsE2EConfig);
 
-    // 3. Seed users, projects, and tasks
-    const passwordHash = sha256('Password123!');
-    await server.app.db.query(
-      'INSERT INTO users (id, email, password, role) VALUES (?, ?, ?, ?), (?, ?, ?, ?)',
-      [
-        1,
-        'admin@example.com',
-        passwordHash,
-        'admin',
-        2,
-        'viewer@example.com',
-        passwordHash,
-        'viewer',
-      ],
-    );
-
+    // 3. Seed projects and tasks
     await server.app.db.query(
       'INSERT INTO projects (id, name, tenant_id) VALUES (?, ?, ?), (?, ?, ?)',
       [10, 'Alpha Project', 100, 20, 'Beta Project', 200],
@@ -393,18 +365,17 @@ test.describe('Custom Endpoints E2E Suite (SQL & Functions)', () => {
       ],
     );
 
-    // 4. Login to obtain tokens
-    async function login(email: string): Promise<string> {
-      const res = await server.request.post('/api/v1/auth/login', {
-        data: {email, password: 'Password123!'},
-      });
-      expect(res.status()).toBe(200);
-      const json = await res.json();
-      return json.data.accessToken;
-    }
-
-    adminToken = await login('admin@example.com');
-    viewerToken = await login('viewer@example.com');
+    // 4. Create stubbed sessions for admin and viewer
+    adminToken = stubE2ESession(server.app, {
+      id: 1,
+      email: 'admin@example.com',
+      role: 'admin',
+    });
+    viewerToken = stubE2ESession(server.app, {
+      id: 2,
+      email: 'viewer@example.com',
+      role: 'viewer',
+    });
   });
 
   test.afterAll(async () => {

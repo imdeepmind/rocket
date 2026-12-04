@@ -20,7 +20,11 @@ const deleteSspE2EConfig: AppConfigInput = {
   },
   integrations: {
     email: {
-      provider: 'dummy',
+      provider: 'sendgrid',
+      config: {
+        apiKey: 'SG.e2e-test-key',
+        fromEmail: 'noreply@example.com',
+      },
     },
   },
   authentication: {
@@ -36,34 +40,6 @@ const deleteSspE2EConfig: AppConfigInput = {
   },
   data: {
     models: {
-      users: {
-        fields: {
-          id: {
-            type: 'integer',
-            primaryKey: true,
-            autoIncrement: true,
-            nullable: false,
-          },
-          email: {
-            type: 'string',
-            unique: true,
-            nullable: false,
-          },
-          password: {
-            type: 'string',
-            nullable: false,
-            secret: true,
-          },
-          provider: {
-            type: 'string',
-            nullable: true,
-          },
-          is_active: {
-            type: 'boolean',
-            default: true,
-          },
-        },
-      },
       todos: {
         fields: {
           id: {

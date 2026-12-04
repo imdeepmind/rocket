@@ -15,6 +15,7 @@ test.describe('Configuration Defaults & Overrides', () => {
     const server = await createE2EServer({
       application: {
         name: 'Rocket E2E - Defaults',
+        baseURL: 'http://localhost:3000',
         logLevel: 'warn',
         // healthCheck omitted intentionally to test framework defaults
       },
@@ -58,6 +59,7 @@ test.describe('Configuration Defaults & Overrides', () => {
     const server = await createE2EServer({
       application: {
         name: 'Rocket E2E - Custom Path',
+        baseURL: 'http://localhost:3000',
         logLevel: 'warn',
         healthCheck: {
           enabled: true,
@@ -106,6 +108,7 @@ test.describe('Configuration Defaults & Overrides', () => {
     const server = await createE2EServer({
       application: {
         name: 'Rocket E2E - Root Health',
+        baseURL: 'http://localhost:3000',
         logLevel: 'warn',
         healthCheck: {
           enabled: true,
@@ -150,6 +153,7 @@ test.describe('Configuration Defaults & Overrides', () => {
     const server = await createE2EServer({
       application: {
         name: 'Rocket E2E - Disabled',
+        baseURL: 'http://localhost:3000',
         logLevel: 'warn',
         healthCheck: {
           enabled: false,
@@ -189,36 +193,42 @@ test.describe('Configuration Defaults & Overrides', () => {
 
 test.describe('Database & Cache Matrix', () => {
   test('SQLite + In-Memory Cache (No Redis)', async () => {
-    const server = await createE2EServer({
-      application: {
-        name: 'Rocket E2E - SQLite Memory',
-        logLevel: 'warn',
-        healthCheck: {enabled: true, path: '/api/health'},
-      },
-      docs: {openapi: {enabled: true, path: '/api/docs'}},
-      infrastructure: {
-        database: {
-          engine: 'sqlite',
-          connection: {url: './e2e/.data/test.db'},
+    const server = await createE2EServer(
+      {
+        application: {
+          name: 'Rocket E2E - SQLite Memory',
+          baseURL: 'http://localhost:3000',
+          logLevel: 'warn',
+          healthCheck: {enabled: true, path: '/api/health'},
         },
-        cache: {engine: 'memory'},
-      },
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {
-                type: 'integer',
-                primaryKey: true,
-                autoIncrement: true,
-                nullable: false,
+        docs: {openapi: {enabled: true, path: '/api/docs'}},
+        infrastructure: {
+          database: {
+            engine: 'sqlite',
+            connection: {url: './e2e/.data/test.db'},
+          },
+          cache: {engine: 'memory'},
+        },
+        data: {
+          models: {
+            users: {
+              fields: {
+                id: {
+                  type: 'integer',
+                  primaryKey: true,
+                  autoIncrement: true,
+                  nullable: false,
+                },
               },
             },
           },
         },
+        apis: {},
       },
-      apis: {},
-    });
+      {
+        migrate: false,
+      },
+    );
 
     try {
       const res = await server.request.get('/api/health');
@@ -240,38 +250,44 @@ test.describe('Database & Cache Matrix', () => {
   });
 
   test('SQLite + Redis Cache', async () => {
-    const server = await createE2EServer({
-      application: {
-        name: 'Rocket E2E - SQLite Redis',
-        logLevel: 'warn',
-        healthCheck: {enabled: true, path: '/api/health'},
-      },
-      infrastructure: {
-        database: {
-          engine: 'sqlite',
-          connection: {url: './e2e/.data/test.db'},
+    const server = await createE2EServer(
+      {
+        application: {
+          name: 'Rocket E2E - SQLite Redis',
+          baseURL: 'http://localhost:3000',
+          logLevel: 'warn',
+          healthCheck: {enabled: true, path: '/api/health'},
         },
-        cache: {
-          engine: 'redis',
-          connection: {url: DEFAULT_TEST_REDIS_URL},
+        infrastructure: {
+          database: {
+            engine: 'sqlite',
+            connection: {url: './e2e/.data/test.db'},
+          },
+          cache: {
+            engine: 'redis',
+            connection: {url: DEFAULT_TEST_REDIS_URL},
+          },
         },
-      },
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {
-                type: 'integer',
-                primaryKey: true,
-                autoIncrement: true,
-                nullable: false,
+        data: {
+          models: {
+            users: {
+              fields: {
+                id: {
+                  type: 'integer',
+                  primaryKey: true,
+                  autoIncrement: true,
+                  nullable: false,
+                },
               },
             },
           },
         },
+        apis: {},
       },
-      apis: {},
-    });
+      {
+        migrate: false,
+      },
+    );
 
     try {
       const res = await server.request.get('/api/health');
@@ -287,35 +303,41 @@ test.describe('Database & Cache Matrix', () => {
   });
 
   test('PostgreSQL + In-Memory Cache (No Redis)', async () => {
-    const server = await createE2EServer({
-      application: {
-        name: 'Rocket E2E - PG Memory',
-        logLevel: 'warn',
-        healthCheck: {enabled: true, path: '/api/health'},
-      },
-      infrastructure: {
-        database: {
-          engine: 'postgres',
-          connection: {url: DEFAULT_TEST_PG_URL},
+    const server = await createE2EServer(
+      {
+        application: {
+          name: 'Rocket E2E - PG Memory',
+          baseURL: 'http://localhost:3000',
+          logLevel: 'warn',
+          healthCheck: {enabled: true, path: '/api/health'},
         },
-        cache: {engine: 'memory'},
-      },
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {
-                type: 'integer',
-                primaryKey: true,
-                autoIncrement: true,
-                nullable: false,
+        infrastructure: {
+          database: {
+            engine: 'postgres',
+            connection: {url: DEFAULT_TEST_PG_URL},
+          },
+          cache: {engine: 'memory'},
+        },
+        data: {
+          models: {
+            users: {
+              fields: {
+                id: {
+                  type: 'integer',
+                  primaryKey: true,
+                  autoIncrement: true,
+                  nullable: false,
+                },
               },
             },
           },
         },
+        apis: {},
       },
-      apis: {},
-    });
+      {
+        migrate: false,
+      },
+    );
 
     try {
       const res = await server.request.get('/api/health');
@@ -331,38 +353,44 @@ test.describe('Database & Cache Matrix', () => {
   });
 
   test('PostgreSQL + Redis Cache', async () => {
-    const server = await createE2EServer({
-      application: {
-        name: 'Rocket E2E - PG Redis',
-        logLevel: 'warn',
-        healthCheck: {enabled: true, path: '/api/health'},
-      },
-      infrastructure: {
-        database: {
-          engine: 'postgres',
-          connection: {url: DEFAULT_TEST_PG_URL},
+    const server = await createE2EServer(
+      {
+        application: {
+          name: 'Rocket E2E - PG Redis',
+          baseURL: 'http://localhost:3000',
+          logLevel: 'warn',
+          healthCheck: {enabled: true, path: '/api/health'},
         },
-        cache: {
-          engine: 'redis',
-          connection: {url: DEFAULT_TEST_REDIS_URL},
+        infrastructure: {
+          database: {
+            engine: 'postgres',
+            connection: {url: DEFAULT_TEST_PG_URL},
+          },
+          cache: {
+            engine: 'redis',
+            connection: {url: DEFAULT_TEST_REDIS_URL},
+          },
         },
-      },
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {
-                type: 'integer',
-                primaryKey: true,
-                autoIncrement: true,
-                nullable: false,
+        data: {
+          models: {
+            users: {
+              fields: {
+                id: {
+                  type: 'integer',
+                  primaryKey: true,
+                  autoIncrement: true,
+                  nullable: false,
+                },
               },
             },
           },
         },
+        apis: {},
       },
-      apis: {},
-    });
+      {
+        migrate: false,
+      },
+    );
 
     try {
       const res = await server.request.get('/api/health');
@@ -378,35 +406,41 @@ test.describe('Database & Cache Matrix', () => {
   });
 
   test('MySQL + In-Memory Cache (No Redis)', async () => {
-    const server = await createE2EServer({
-      application: {
-        name: 'Rocket E2E - MySQL Memory',
-        logLevel: 'warn',
-        healthCheck: {enabled: true, path: '/api/health'},
-      },
-      infrastructure: {
-        database: {
-          engine: 'mysql',
-          connection: {url: DEFAULT_TEST_MYSQL_URL},
+    const server = await createE2EServer(
+      {
+        application: {
+          name: 'Rocket E2E - MySQL Memory',
+          baseURL: 'http://localhost:3000',
+          logLevel: 'warn',
+          healthCheck: {enabled: true, path: '/api/health'},
         },
-        cache: {engine: 'memory'},
-      },
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {
-                type: 'integer',
-                primaryKey: true,
-                autoIncrement: true,
-                nullable: false,
+        infrastructure: {
+          database: {
+            engine: 'mysql',
+            connection: {url: DEFAULT_TEST_MYSQL_URL},
+          },
+          cache: {engine: 'memory'},
+        },
+        data: {
+          models: {
+            users: {
+              fields: {
+                id: {
+                  type: 'integer',
+                  primaryKey: true,
+                  autoIncrement: true,
+                  nullable: false,
+                },
               },
             },
           },
         },
+        apis: {},
       },
-      apis: {},
-    });
+      {
+        migrate: false,
+      },
+    );
 
     try {
       const res = await server.request.get('/api/health');
@@ -422,38 +456,44 @@ test.describe('Database & Cache Matrix', () => {
   });
 
   test('MySQL + Redis Cache', async () => {
-    const server = await createE2EServer({
-      application: {
-        name: 'Rocket E2E - MySQL Redis',
-        logLevel: 'warn',
-        healthCheck: {enabled: true, path: '/api/health'},
-      },
-      infrastructure: {
-        database: {
-          engine: 'mysql',
-          connection: {url: DEFAULT_TEST_MYSQL_URL},
+    const server = await createE2EServer(
+      {
+        application: {
+          name: 'Rocket E2E - MySQL Redis',
+          baseURL: 'http://localhost:3000',
+          logLevel: 'warn',
+          healthCheck: {enabled: true, path: '/api/health'},
         },
-        cache: {
-          engine: 'redis',
-          connection: {url: DEFAULT_TEST_REDIS_URL},
+        infrastructure: {
+          database: {
+            engine: 'mysql',
+            connection: {url: DEFAULT_TEST_MYSQL_URL},
+          },
+          cache: {
+            engine: 'redis',
+            connection: {url: DEFAULT_TEST_REDIS_URL},
+          },
         },
-      },
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {
-                type: 'integer',
-                primaryKey: true,
-                autoIncrement: true,
-                nullable: false,
+        data: {
+          models: {
+            users: {
+              fields: {
+                id: {
+                  type: 'integer',
+                  primaryKey: true,
+                  autoIncrement: true,
+                  nullable: false,
+                },
               },
             },
           },
         },
+        apis: {},
       },
-      apis: {},
-    });
+      {
+        migrate: false,
+      },
+    );
 
     try {
       const res = await server.request.get('/api/health');
@@ -475,6 +515,7 @@ test.describe('Negative & Degraded Service Health (503 & Startup Failure)', () =
       createE2EServer({
         application: {
           name: 'Rocket E2E - Redis Down',
+          baseURL: 'http://localhost:3000',
           logLevel: 'warn',
           healthCheck: {enabled: true, path: '/api/health'},
         },
@@ -513,6 +554,7 @@ test.describe('Negative & Degraded Service Health (503 & Startup Failure)', () =
       {
         application: {
           name: 'Rocket E2E - PG Down',
+          baseURL: 'http://localhost:3000',
           logLevel: 'warn',
           healthCheck: {enabled: true, path: '/api/health'},
         },
@@ -562,6 +604,7 @@ test.describe('Negative & Degraded Service Health (503 & Startup Failure)', () =
       {
         application: {
           name: 'Rocket E2E - MySQL Down',
+          baseURL: 'http://localhost:3000',
           logLevel: 'warn',
           healthCheck: {enabled: true, path: '/api/health'},
         },

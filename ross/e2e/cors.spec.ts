@@ -16,6 +16,7 @@ function getCorsTestConfig(
   return {
     application: {
       name: 'Rocket E2E - CORS',
+      baseURL: 'http://localhost:3000',
       logLevel: 'warn',
       cors: corsConfig ?? {
         enabled: true,
@@ -808,6 +809,7 @@ test.describe('CORS Defaults and Disabled States', () => {
     const config: AppConfigInput = {
       application: {
         name: 'Rocket E2E - CORS Default Omitted',
+        baseURL: 'http://localhost:3000',
         logLevel: 'warn',
         // cors intentionally omitted
       },

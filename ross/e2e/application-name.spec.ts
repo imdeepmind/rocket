@@ -9,6 +9,7 @@ function getAppNameTestConfig(
   extraConfig?: Partial<AppConfigInput>,
 ): AppConfigInput {
   const application: Record<string, unknown> = {
+    baseURL: 'http://localhost:3000',
     logLevel: 'warn',
     healthCheck: {
       enabled: true,

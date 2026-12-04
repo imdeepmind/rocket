@@ -2,8 +2,6 @@ import {expect, test} from '@playwright/test';
 
 import {AppConfigInput} from '@/interfaces/config';
 
-import {sha256} from '@/utils/hash';
-
 import {createE2EServer, E2EServer, stubE2ESession} from './helpers/server';
 
 const rbacE2EConfig: AppConfigInput = {
@@ -22,7 +20,11 @@ const rbacE2EConfig: AppConfigInput = {
   },
   integrations: {
     email: {
-      provider: 'dummy',
+      provider: 'sendgrid',
+      config: {
+        apiKey: 'SG.e2e-test-key',
+        fromEmail: 'noreply@example.com',
+      },
     },
   },
   authentication: {
@@ -60,42 +62,6 @@ const rbacE2EConfig: AppConfigInput = {
   },
   data: {
     models: {
-      users: {
-        fields: {
-          id: {
-            type: 'integer',
-            primaryKey: true,
-            autoIncrement: true,
-            nullable: false,
-            apis: ['delete', 'edit', 'index'],
-          },
-          email: {
-            type: 'string',
-            unique: true,
-            nullable: false,
-            apis: ['edit'],
-          },
-          password: {
-            type: 'string',
-            nullable: false,
-            secret: true,
-            apis: ['edit'],
-          },
-          role: {
-            type: 'string',
-            nullable: false,
-            apis: ['edit'],
-          },
-          provider: {
-            type: 'string',
-            nullable: true,
-          },
-          is_active: {
-            type: 'boolean',
-            default: true,
-          },
-        },
-      },
       articles: {
         fields: {
           id: {
@@ -232,30 +198,6 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
   test.beforeAll(async () => {
     server = await createE2EServer(rbacE2EConfig);
 
-    // Seed test users with hashed passwords
-    const passwordHash = sha256('Password123!');
-    await server.app.db.query(
-      'INSERT INTO users (id, email, password, role) VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)',
-      [
-        1,
-        'admin@example.com',
-        passwordHash,
-        'admin',
-        2,
-        'senior@example.com',
-        passwordHash,
-        'editor:senior',
-        3,
-        'junior@example.com',
-        passwordHash,
-        'editor:junior',
-        4,
-        'viewer@example.com',
-        passwordHash,
-        'viewer',
-      ],
-    );
-
     // Seed initial articles
     await server.app.db.query(
       'INSERT INTO articles (id, title, content, author_id) VALUES (?, ?, ?, ?), (?, ?, ?, ?)',
@@ -271,31 +213,26 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
       ],
     );
 
-    // Helper to log in a user and verify issued JWT payload contains the role claim
-    async function login(email: string, expectedRole: string): Promise<string> {
-      const res = await server.request.post('/api/v1/auth/login', {
-        data: {
-          email,
-          password: 'Password123!',
-        },
-      });
-      expect(res.status()).toBe(200);
-      const body = await res.json();
-      expect(body.code).toBe(200);
-      expect(body.data).toHaveProperty('accessToken');
-
-      const token = body.data.accessToken;
-      const decoded = JSON.parse(
-        Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'),
-      ) as Record<string, unknown>;
-      expect(decoded.role).toBe(expectedRole);
-      return token;
-    }
-
-    adminToken = await login('admin@example.com', 'admin');
-    seniorToken = await login('senior@example.com', 'editor:senior');
-    juniorToken = await login('junior@example.com', 'editor:junior');
-    viewerToken = await login('viewer@example.com', 'viewer');
+    adminToken = stubE2ESession(server.app, {
+      id: 1,
+      email: 'admin@example.com',
+      role: 'admin',
+    });
+    seniorToken = stubE2ESession(server.app, {
+      id: 2,
+      email: 'senior@example.com',
+      role: 'editor:senior',
+    });
+    juniorToken = stubE2ESession(server.app, {
+      id: 3,
+      email: 'junior@example.com',
+      role: 'editor:junior',
+    });
+    viewerToken = stubE2ESession(server.app, {
+      id: 4,
+      email: 'viewer@example.com',
+      role: 'viewer',
+    });
   });
 
   test.afterAll(async () => {
@@ -378,14 +315,17 @@ test.describe.serial('Playwright E2E: RBAC Role Enforcement', () => {
       expect(body.message).toBe('Forbidden: Insufficient permissions');
     });
 
-    test('authenticated user without any role claim is forbidden (403 Forbidden)', async () => {
+    test('authenticated user without any role claim falls back to defaultRole and is forbidden on admin route (403 Forbidden)', async () => {
       const noRoleToken = stubE2ESession(server.app, {
         id: 100,
         email: 'norole@example.com',
       });
-      const res = await server.request.get('/api/v1/articles/', {
-        headers: {authorization: `Bearer ${noRoleToken}`},
-      });
+      const res = await server.request.get(
+        '/api/v1/custom-endpoints/admin-analytics',
+        {
+          headers: {authorization: `Bearer ${noRoleToken}`},
+        },
+      );
       expect(res.status()).toBe(403);
       const body = await res.json();
       expect(body.code).toBe(403);
@@ -878,7 +818,11 @@ test.describe
     },
     integrations: {
       email: {
-        provider: 'dummy',
+        provider: 'sendgrid',
+        config: {
+          apiKey: 'SG.e2e-test-key',
+          fromEmail: 'noreply@example.com',
+        },
       },
     },
     authentication: {
@@ -897,36 +841,7 @@ test.describe
       enabled: false,
     },
     data: {
-      models: {
-        users: {
-          fields: {
-            id: {
-              type: 'integer',
-              primaryKey: true,
-              autoIncrement: true,
-              nullable: false,
-            },
-            email: {
-              type: 'string',
-              unique: true,
-              nullable: false,
-            },
-            password: {
-              type: 'string',
-              nullable: false,
-              secret: true,
-            },
-            provider: {
-              type: 'string',
-              nullable: true,
-            },
-            is_active: {
-              type: 'boolean',
-              default: true,
-            },
-          },
-        },
-      },
+      models: {},
     },
     customEndpoints: {
       authEndpoint: {
@@ -964,22 +879,10 @@ test.describe
 
   test.beforeAll(async () => {
     disabledServer = await createE2EServer(disabledRbacConfig);
-
-    const passwordHash = sha256('Password123!');
-    await disabledServer.app.db.query(
-      'INSERT INTO users (id, email, password) VALUES (?, ?, ?)',
-      [1, 'plainuser@example.com', passwordHash],
-    );
-
-    const res = await disabledServer.request.post('/api/v1/auth/login', {
-      data: {
-        email: 'plainuser@example.com',
-        password: 'Password123!',
-      },
+    testUserToken = stubE2ESession(disabledServer.app, {
+      id: 1,
+      email: 'plainuser@example.com',
     });
-    expect(res.status()).toBe(200);
-    const body = await res.json();
-    testUserToken = body.data.accessToken;
   });
 
   test.afterAll(async () => {

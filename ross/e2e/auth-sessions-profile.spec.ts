@@ -17,6 +17,15 @@ function buildConfig(dbFile: string): AppConfigInput {
         connection: {url: dbFile},
       },
     },
+    integrations: {
+      email: {
+        provider: 'sendgrid',
+        config: {
+          apiKey: 'SG.e2e-test-key',
+          fromEmail: 'noreply@example.com',
+        },
+      },
+    },
     authentication: {
       enabled: true,
       secret: 'e2e-sessions-profile-better-auth-secret-32-chars!',

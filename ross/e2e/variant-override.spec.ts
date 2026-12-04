@@ -203,44 +203,19 @@ test.describe('Overridden Variant: Custom Endpoints & Authentication', () => {
     }
   });
 
-  test('Mounts authentication routes on /api/v2/auth/ and returns 404 on /api/v1/', async () => {
+  test('Authentication routes remain invariant at /api/auth/ and return 404 on /api/v2/auth/ and /api/v1/auth/', async () => {
     const server = await createE2EServer(
       getVariantTestConfig('v2', {
         data: {
-          models: {
-            users: {
-              fields: {
-                id: {
-                  type: 'integer',
-                  primaryKey: true,
-                  autoIncrement: true,
-                  nullable: false,
-                },
-                email: {
-                  type: 'string',
-                  unique: true,
-                  nullable: false,
-                },
-                password: {
-                  type: 'string',
-                  nullable: false,
-                  secret: true,
-                },
-                provider: {
-                  type: 'string',
-                  nullable: true,
-                },
-                is_active: {
-                  type: 'boolean',
-                  default: false,
-                },
-              },
-            },
-          },
+          models: {},
         },
         integrations: {
           email: {
-            provider: 'dummy',
+            provider: 'sendgrid',
+            config: {
+              apiKey: 'SG.e2e-test-key',
+              fromEmail: 'noreply@example.com',
+            },
           },
         },
         authentication: {
@@ -250,7 +225,7 @@ test.describe('Overridden Variant: Custom Endpoints & Authentication', () => {
           providers: {
             emailAndPassword: {
               enabled: true,
-              requireEmailVerification: true,
+              requireEmailVerification: false,
             },
           },
         },
@@ -258,22 +233,18 @@ test.describe('Overridden Variant: Custom Endpoints & Authentication', () => {
     );
 
     try {
-      // 1. Register user via POST /api/v2/auth/register
-      const regRes = await server.request.post('/api/v2/auth/register', {
+      // 1. Register user via POST /api/auth/register
+      const regRes = await server.request.post('/api/auth/register', {
         data: {
+          name: 'Variant User',
           email: 'variant-user@example.com',
           password: 'Password123!',
         },
       });
-      expect(regRes.status()).toBe(201);
+      expect(regRes.status()).toBe(200);
 
-      await server.app.db.query(
-        'UPDATE users SET is_active = 1 WHERE email = ?;',
-        ['variant-user@example.com'],
-      );
-
-      // 2. Log in via POST /api/v2/auth/login
-      const loginRes = await server.request.post('/api/v2/auth/login', {
+      // 2. Log in via POST /api/auth/login
+      const loginRes = await server.request.post('/api/auth/login', {
         data: {
           email: 'variant-user@example.com',
           password: 'Password123!',
@@ -281,20 +252,29 @@ test.describe('Overridden Variant: Custom Endpoints & Authentication', () => {
       });
       expect(loginRes.status()).toBe(200);
       const loginBody = await loginRes.json();
-      expect(loginBody.data).toHaveProperty('accessToken');
-      const token = loginBody.data.accessToken;
+      expect(loginBody.data).toHaveProperty('token');
+      const token = loginBody.data.token;
 
-      // 3. Verify user identity via GET /api/v2/auth/user/me
-      const meRes = await server.request.get('/api/v2/auth/user/me', {
+      // 3. Verify user identity via GET /api/auth/me
+      const meRes = await server.request.get('/api/auth/me', {
         headers: {
           authorization: `Bearer ${token}`,
         },
       });
       expect(meRes.status()).toBe(200);
       const meBody = await meRes.json();
-      expect(meBody.data.email).toBe('variant-user@example.com');
+      expect(meBody.data.user.email).toBe('variant-user@example.com');
 
-      // 4. Verify old /api/v1/auth/ routes return 404
+      // 4. Verify variant-prefixed /api/v2/auth/ and /api/v1/auth/ routes return 404
+      const v2RegRes = await server.request.post('/api/v2/auth/register', {
+        data: {
+          name: 'Variant User',
+          email: 'variant-user@example.com',
+          password: 'Password123!',
+        },
+      });
+      expect(v2RegRes.status()).toBe(404);
+
       const oldLoginRes = await server.request.post('/api/v1/auth/login', {
         data: {
           email: 'variant-user@example.com',
@@ -303,15 +283,7 @@ test.describe('Overridden Variant: Custom Endpoints & Authentication', () => {
       });
       expect(oldLoginRes.status()).toBe(404);
 
-      const oldRegRes = await server.request.post('/api/v1/auth/register', {
-        data: {
-          email: 'variant-user@example.com',
-          password: 'Password123!',
-        },
-      });
-      expect(oldRegRes.status()).toBe(404);
-
-      const oldMeRes = await server.request.get('/api/v1/auth/user/me', {
+      const oldMeRes = await server.request.get('/api/v1/auth/me', {
         headers: {
           authorization: `Bearer ${token}`,
         },
