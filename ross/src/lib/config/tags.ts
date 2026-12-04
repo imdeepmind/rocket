@@ -1,3 +1,4 @@
+import {AUTH_OPERATION_MAP} from '@/lib/config/auth-operations';
 import {parseApiIdentifier} from '@/lib/config/identifier';
 
 import {capitalizeFirstLetter} from '@/utils/string';
@@ -12,13 +13,9 @@ const MODEL_OPERATION_TAGS: Record<string, string> = {
 };
 
 function getAuthOperationTag(operation: string): string {
-  if (
-    operation === 'login' ||
-    operation === 'refresh' ||
-    operation === 'logout'
-  ) {
-    return 'Login';
-  }
+  const known = AUTH_OPERATION_MAP[operation]?.tag;
+  if (known) return known;
+  if (operation === 'refresh') return 'Login';
   if (operation === 'registration') return 'Register';
   if (operation === 'changePassword' || operation === 'forgotPassword') {
     return 'Password';

@@ -2,8 +2,13 @@ import {beforeEach, describe, expect, test} from 'vitest';
 
 import {AuthenticationConfig, ModelConfig} from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 const aggregateModel: Record<string, ModelConfig> = {
   sales: {
@@ -22,27 +27,7 @@ const aggregateModel: Record<string, ModelConfig> = {
   },
 };
 
-const upAuthConfig: AuthenticationConfig = {
-  enabled: true,
-  jwtSecret: 'this-will-never-be-used',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth',
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
-};
+const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
 describe('test aggregate api', () => {
   beforeEach(() => {
@@ -392,7 +377,10 @@ describe('test aggregate api', () => {
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'GET',
@@ -688,7 +676,10 @@ describe('test aggregate api', () => {
         .mockResolvedValueOnce({rows: [{count: 15}]}) // aggregation query
         .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
 
-      const token = fastify.jwt.sign({id: 1, email: 'admin@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'admin@example.com',
+      });
 
       const variantResponseWithAuth = await fastify.inject({
         method: 'GET',

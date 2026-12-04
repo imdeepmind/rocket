@@ -11,6 +11,8 @@ export interface DevCLIOptions extends BaseCLIOptions {
   host?: string;
   migrate?: boolean;
   dangerouslyAllowDdl?: boolean;
+  hints?: string;
+  force?: boolean;
 }
 
 export interface StartCLIOptions extends BaseCLIOptions {
@@ -21,6 +23,8 @@ export interface StartCLIOptions extends BaseCLIOptions {
 export interface MigrateCLIOptions extends BaseCLIOptions {
   dangerouslyAllowDdl?: boolean;
   mode?: Mode;
+  hints?: string;
+  force?: boolean;
 }
 
 export interface BuildCLIOptions extends BaseCLIOptions {}

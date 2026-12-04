@@ -38,9 +38,10 @@ ajv.addKeyword({
 const applicationSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['name'],
+  required: ['name', 'baseURL'],
   properties: {
     name: {type: 'string', minLength: 1},
+    baseURL: {type: 'string', format: 'uri'},
     logLevel: {
       type: 'string',
       enum: ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'],
@@ -425,6 +426,9 @@ const modelSchema = {
     timestamps: {
       type: 'boolean',
     },
+    disableModelAPIs: {
+      type: 'boolean',
+    },
     fields: {
       type: 'object',
       minProperties: 1,
@@ -673,212 +677,69 @@ const customEndpointsSchema = {
   additionalProperties: customEndpointSchema,
 };
 
-const authUserModelSchema = {
+const durationPattern = '^\\d+[smhd]$';
+
+const sessionCookieSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['modelName', 'idField', 'providerField'],
   properties: {
-    modelName: {
-      type: 'string',
-      isEntityName: true,
-      minLength: 1,
-    },
-    idField: {
-      type: 'string',
-      isEntityName: true,
-      minLength: 1,
-    },
-    providerField: {
-      type: 'string',
-      isEntityName: true,
-      minLength: 1,
+    prefix: {type: 'string', minLength: 1},
+    secure: {type: 'boolean'},
+    httpOnly: {type: 'boolean'},
+    sameSite: {type: 'string', enum: ['lax', 'strict', 'none']},
+    domain: {type: 'string', minLength: 1},
+  },
+};
+
+const sessionSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    expiresIn: {type: 'string', pattern: durationPattern},
+    updateAge: {type: 'string', pattern: durationPattern},
+    storeInDatabase: {type: 'boolean'},
+    cookie: sessionCookieSchema,
+  },
+};
+
+const socialProviderSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['clientId', 'clientSecret'],
+  properties: {
+    clientId: {type: 'string', minLength: 1},
+    clientSecret: {type: 'string', minLength: 1},
+    scopes: {
+      type: 'array',
+      items: {type: 'string', minLength: 1},
+      uniqueItems: true,
     },
   },
 };
 
-const authProviderNamePattern = '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$';
-
-const upAuthProviderSchema = {
+const authProvidersSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['type', 'config'],
   properties: {
-    type: {const: 'up-auth'},
-    config: {
+    emailAndPassword: {
       type: 'object',
       additionalProperties: false,
-      required: ['fields'],
       properties: {
-        fields: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['emailField', 'passwordField', 'isVerifiedField'],
-          properties: {
-            emailField: {
-              type: 'string',
-              isEntityName: true,
-              minLength: 1,
-            },
-            passwordField: {
-              type: 'string',
-              isEntityName: true,
-              minLength: 1,
-            },
-            isVerifiedField: {
-              type: 'string',
-              isEntityName: true,
-              minLength: 1,
-            },
-          },
-        },
-        mfaRequired: {type: 'boolean'},
+        enabled: {type: 'boolean'},
+        requireEmailVerification: {type: 'boolean'},
+        minPasswordLength: {type: 'integer', minimum: 1},
+        maxPasswordLength: {type: 'integer', minimum: 1},
+        otpExpiresIn: {type: 'string', pattern: durationPattern},
       },
     },
-  },
-};
-
-const apiKeyProviderSchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['type', 'config'],
-  properties: {
-    type: {const: 'api-key'},
-    config: {
+    social: {
       type: 'object',
+      patternProperties: {
+        '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$': socialProviderSchema,
+      },
       additionalProperties: false,
-      required: ['key'],
-      properties: {
-        key: {type: 'string', minLength: 1},
-      },
     },
   },
-};
-
-const ssoBaseProperties = {
-  fields: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['providerIdField'],
-    properties: {
-      providerIdField: {
-        type: 'string',
-        isEntityName: true,
-        minLength: 1,
-      },
-      usernameField: {
-        type: 'string',
-        isEntityName: true,
-        minLength: 1,
-      },
-    },
-  },
-  attributeMapping: {
-    type: 'object',
-    additionalProperties: {
-      type: 'string',
-      isEntityName: true,
-      minLength: 1,
-    },
-  },
-  scopes: {
-    type: 'array',
-    items: {type: 'string', minLength: 1},
-    uniqueItems: true,
-  },
-  callbackUrl: {type: 'string', format: 'uri'},
-  redirectUrl: {type: 'string', format: 'uri'},
-  failureRedirectUrl: {type: 'string', format: 'uri'},
-} as const;
-
-const ssoIdentityProperties = {
-  type: {const: 'sso'},
-  name: {
-    type: 'string',
-    pattern: authProviderNamePattern,
-    maxLength: 32,
-  },
-} as const;
-
-const ssoOAuth2ProviderSchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['type', 'name', 'protocol', 'config'],
-  properties: {
-    ...ssoIdentityProperties,
-    protocol: {const: 'oauth2'},
-    config: {
-      type: 'object',
-      additionalProperties: false,
-      required: [
-        'fields',
-        'authorizeUrl',
-        'tokenUrl',
-        'clientId',
-        'clientSecret',
-      ],
-      properties: {
-        ...ssoBaseProperties,
-        authorizeUrl: {type: 'string', format: 'uri'},
-        tokenUrl: {type: 'string', format: 'uri'},
-        userInfoUrl: {type: 'string', format: 'uri'},
-        idClaim: {type: 'string', minLength: 1},
-        clientId: {type: 'string', minLength: 1},
-        clientSecret: {type: 'string', minLength: 1},
-      },
-    },
-  },
-};
-
-const ssoOidcProviderSchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['type', 'name', 'protocol', 'config'],
-  properties: {
-    ...ssoIdentityProperties,
-    protocol: {const: 'oidc'},
-    config: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['fields', 'issuerUrl', 'clientId', 'clientSecret'],
-      properties: {
-        ...ssoBaseProperties,
-        issuerUrl: {type: 'string', format: 'uri'},
-        clientId: {type: 'string', minLength: 1},
-        clientSecret: {type: 'string', minLength: 1},
-      },
-    },
-  },
-};
-
-const ssoSamlProviderSchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['type', 'name', 'protocol', 'config'],
-  properties: {
-    ...ssoIdentityProperties,
-    protocol: {const: 'saml'},
-    config: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['fields', 'entryPoint', 'issuer', 'cert'],
-      properties: {
-        ...ssoBaseProperties,
-        entryPoint: {type: 'string', format: 'uri'},
-        issuer: {type: 'string', minLength: 1},
-        cert: {type: 'string', minLength: 1},
-      },
-    },
-  },
-};
-
-const authProviderSchema = {
-  oneOf: [
-    upAuthProviderSchema,
-    apiKeyProviderSchema,
-    ssoOAuth2ProviderSchema,
-    ssoOidcProviderSchema,
-    ssoSamlProviderSchema,
-  ],
 };
 
 const authenticationSchema = {
@@ -894,30 +755,57 @@ const authenticationSchema = {
     {
       type: 'object',
       additionalProperties: false,
-      required: ['enabled', 'providers'],
+      required: ['enabled', 'secret'],
       properties: {
         enabled: {const: true},
-        jwtSecret: {
-          type: 'string',
-          minLength: 32,
-        },
-        accessTokenExpiration: {
-          type: 'string',
-          pattern: '^\\d+[smhd]$',
-        },
-        refreshTokenExpiration: {
-          type: 'string',
-          pattern: '^\\d+[smhd]$',
-        },
-        sessionStorage: {
-          type: 'string',
-          enum: ['cache', 'db'],
-        },
-        userModel: authUserModelSchema,
-        providers: {
+        secret: {type: 'string', minLength: 32},
+        trustedOrigins: {
           type: 'array',
-          minItems: 1,
-          items: authProviderSchema,
+          items: {type: 'string', format: 'uri'},
+          uniqueItems: true,
+        },
+        delivery: {
+          type: 'string',
+          enum: ['cookie', 'bearer', 'both'],
+        },
+        session: sessionSchema,
+        providers: authProvidersSchema,
+        apiKey: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            enabled: {type: 'boolean'},
+            defaultExpiresIn: {type: 'string', pattern: durationPattern},
+            prefix: {type: 'string', minLength: 1},
+          },
+        },
+        mfa: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            enabled: {type: 'boolean'},
+            otpPeriod: {type: 'string', pattern: durationPattern},
+            issuer: {type: 'string', minLength: 1},
+          },
+        },
+        jwt: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            enabled: {type: 'boolean'},
+            expirationTime: {type: 'string', pattern: durationPattern},
+            rotationInterval: {type: 'string', pattern: durationPattern},
+            gracePeriod: {type: 'string', pattern: durationPattern},
+          },
+        },
+        rateLimit: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            enabled: {type: 'boolean'},
+            window: {type: 'integer', minimum: 1},
+            max: {type: 'integer', minimum: 1},
+          },
         },
       },
     },
@@ -1049,11 +937,6 @@ const rbacSchema = {
       required: ['enabled'],
       properties: {
         enabled: {const: false},
-        modelName: {
-          type: 'string',
-          isEntityName: true,
-          minLength: 1,
-        },
         roleField: {
           type: 'string',
           isEntityName: true,
@@ -1075,14 +958,9 @@ const rbacSchema = {
     {
       type: 'object',
       additionalProperties: false,
-      required: ['enabled', 'modelName', 'roleField', 'defaultRole', 'roles'],
+      required: ['enabled', 'roleField', 'defaultRole', 'roles'],
       properties: {
         enabled: {const: true},
-        modelName: {
-          type: 'string',
-          isEntityName: true,
-          minLength: 1,
-        },
         roleField: {
           type: 'string',
           isEntityName: true,
@@ -1113,7 +991,6 @@ const schema = {
       properties: {
         models: {
           type: 'object',
-          minProperties: 1,
           additionalProperties: modelSchema,
         },
       },

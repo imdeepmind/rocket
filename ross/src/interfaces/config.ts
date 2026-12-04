@@ -166,6 +166,7 @@ export interface ModelRelationConfig {
 
 export interface ModelConfig {
   timestamps?: boolean;
+  disableModelAPIs?: boolean;
   validation?: Record<string, unknown>;
   fields: Record<string, ModelFieldConfig>;
   indexes?: Record<string, ModelIndexConfig>;
@@ -183,6 +184,7 @@ export interface HealthCheckConfig {
 
 export interface ApplicationConfig {
   name: string;
+  baseURL: string;
   logLevel: LogLevel;
   rateLimit?: RateLimitConfig;
   cors?: CorsConfig;
@@ -274,104 +276,80 @@ export interface ApisConfig {
   };
 }
 
-export type AuthProtocol = 'oauth2' | 'oidc' | 'saml';
+export type AuthDeliveryMode = 'cookie' | 'bearer' | 'both';
 
-/**
- * What an authentication provider can do. The HTTP surface is derived from
- * these flags so that password-only providers never expose SSO endpoints and
- * vice versa.
- */
-export type AuthCapability =
-  | 'password'
-  | 'register'
-  | 'mfa'
-  | 'initiate'
-  | 'callback'
-  | 'metadata'
-  | 'token-exchange';
+export type CookieSameSite = 'lax' | 'strict' | 'none';
 
-/**
- * User-table columns shared by every provider type. All providers read and
- * write the same table, so these live once at `authentication.userModel`.
- */
-export interface AuthUserModelConfig {
-  modelName: string;
-  idField: string;
-  providerField: string;
+export interface AuthSessionCookieConfig {
+  prefix?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: CookieSameSite;
+  domain?: string;
 }
 
-export interface UpAuthFieldsConfig {
-  emailField: string;
-  passwordField: string;
-  isVerifiedField: string;
+export interface AuthSessionConfig {
+  expiresIn?: string;
+  updateAge?: string;
+  storeInDatabase?: boolean;
+  cookie?: AuthSessionCookieConfig;
 }
 
-export interface UpAuthConfigInput {
-  fields: UpAuthFieldsConfig;
-  mfaRequired?: boolean;
+export interface EmailAndPasswordProviderConfig {
+  enabled?: boolean;
+  requireEmailVerification?: boolean;
+  minPasswordLength?: number;
+  maxPasswordLength?: number;
+  otpExpiresIn?: string;
 }
 
-export interface SsoBaseConfigInput {
-  fields: {
-    providerIdField: string;
-    usernameField?: string;
-  };
-  attributeMapping?: Record<string, string>;
+export interface SocialProviderConfig {
+  clientId: string;
+  clientSecret: string;
   scopes?: string[];
-  /** Absolute URL registered at the identity provider. Derived when absent. */
-  callbackUrl?: string;
-  /** Where to send the browser on success. JSON is returned when absent. */
-  redirectUrl?: string;
-  /** Defaults to `redirectUrl`. Ignored when `redirectUrl` is absent. */
-  failureRedirectUrl?: string;
 }
 
-export interface OAuth2ConfigInput extends SsoBaseConfigInput {
-  authorizeUrl: string;
-  tokenUrl: string;
-  userInfoUrl?: string;
-  /** Claim holding the stable subject. Defaults to `sub`, `id`, `user_id`. */
-  idClaim?: string;
-  clientId: string;
-  clientSecret: string;
+export interface AuthProvidersConfig {
+  emailAndPassword?: EmailAndPasswordProviderConfig;
+  social?: Record<string, SocialProviderConfig>;
 }
 
-export interface OidcConfigInput extends SsoBaseConfigInput {
-  issuerUrl: string;
-  clientId: string;
-  clientSecret: string;
+export interface ApiKeyAuthConfig {
+  enabled?: boolean;
+  defaultExpiresIn?: string;
+  prefix?: string;
 }
 
-export interface SamlConfigInput extends SsoBaseConfigInput {
-  entryPoint: string;
-  issuer: string;
-  cert: string;
+export interface MfaAuthConfig {
+  enabled?: boolean;
+  otpPeriod?: string;
+  issuer?: string;
 }
 
-export interface ApiKeyProviderConfig {
-  key: string;
+export interface AuthRateLimitConfig {
+  enabled?: boolean;
+  window?: number;
+  max?: number;
 }
 
-export type AuthProviderInput =
-  | {type: 'up-auth'; config: UpAuthConfigInput}
-  | {type: 'api-key'; config: ApiKeyProviderConfig}
-  | {type: 'sso'; name: string; protocol: 'oauth2'; config: OAuth2ConfigInput}
-  | {type: 'sso'; name: string; protocol: 'oidc'; config: OidcConfigInput}
-  | {type: 'sso'; name: string; protocol: 'saml'; config: SamlConfigInput};
-
-/** Convenience aliases kept for readability at call sites. */
-export type AuthProvider = AuthProviderInput;
-
-export type SessionStorageBackend = 'db' | 'cache';
+export interface JwtAuthConfig {
+  enabled?: boolean;
+  expirationTime?: string;
+  rotationInterval?: string;
+  gracePeriod?: string;
+}
 
 export interface AuthenticationConfigInput {
   enabled?: boolean;
-  jwtSecret?: string;
-  accessTokenExpiration?: string;
-  refreshTokenExpiration?: string;
-  sessionStorage?: SessionStorageBackend;
-  userModel?: AuthUserModelConfig;
-  providers?: AuthProviderInput[];
+  secret?: string;
+  trustedOrigins?: string[];
+  delivery?: AuthDeliveryMode;
+  session?: AuthSessionConfig;
+  providers?: AuthProvidersConfig;
+  apiKey?: ApiKeyAuthConfig;
+  mfa?: MfaAuthConfig;
+  jwt?: JwtAuthConfig;
+  rateLimit?: AuthRateLimitConfig;
 }
 
 export type AuthenticationConfig = AuthenticationConfigInput;
@@ -383,7 +361,6 @@ export interface RoleConfig {
 
 export interface RbacConfig {
   enabled: boolean;
-  modelName?: string;
   roleField?: string;
   defaultRole?: string;
   roles?: Record<string, RoleConfig>;
@@ -510,6 +487,7 @@ export interface ResolvedCorsConfig {
  */
 export interface ResolvedApplicationConfig {
   name: string;
+  baseURL: string;
   logLevel: LogLevel;
   rateLimit: ResolvedRateLimitConfig;
   cors: ResolvedCorsConfig;
@@ -590,6 +568,7 @@ export interface ResolvedModelRelationConfig {
 
 export interface ResolvedModelConfig {
   timestamps: boolean;
+  disableModelAPIs: boolean;
   validation?: Record<string, unknown>;
   fields: Record<string, ResolvedModelFieldConfig>;
   indexes: Record<string, ResolvedModelIndexConfig>;
@@ -600,90 +579,64 @@ export interface ResolvedDataConfig {
   models: Record<string, ResolvedModelConfig>;
 }
 
-export interface ResolvedUpAuthConfig {
-  fields: UpAuthFieldsConfig;
-  mfaRequired: boolean;
+export interface ResolvedAuthSessionCookieConfig {
+  prefix?: string;
+  secure: boolean;
+  httpOnly: boolean;
+  sameSite: CookieSameSite;
+  domain?: string;
 }
 
-export interface ResolvedUpAuthProvider {
-  type: 'up-auth';
-  config: ResolvedUpAuthConfig;
+export interface ResolvedAuthSessionConfig {
+  expiresIn: string;
+  updateAge: string;
+  storeInDatabase: boolean;
+  cookie: ResolvedAuthSessionCookieConfig;
 }
 
-export interface ResolvedApiKeyProvider {
-  type: 'api-key';
-  config: ApiKeyProviderConfig;
+export interface ResolvedEmailAndPasswordProviderConfig {
+  enabled: boolean;
+  requireEmailVerification: boolean;
+  minPasswordLength: number;
+  maxPasswordLength: number;
+  otpExpiresIn: string;
 }
 
-interface ResolvedSsoBase {
-  fields: {
-    providerIdField: string;
-    usernameField?: string;
-  };
-  attributeMapping: Record<string, string>;
+export interface ResolvedSocialProviderConfig {
+  clientId: string;
+  clientSecret: string;
   scopes: string[];
-  callbackUrl?: string;
-  redirectUrl?: string;
-  failureRedirectUrl?: string;
 }
 
-export interface ResolvedOAuth2SsoProvider {
-  type: 'sso';
-  name: string;
-  protocol: 'oauth2';
-  config: ResolvedSsoBase & {
-    authorizeUrl: string;
-    tokenUrl: string;
-    userInfoUrl?: string;
-    idClaim?: string;
-    clientId: string;
-    clientSecret: string;
-  };
+export interface ResolvedAuthProvidersConfig {
+  emailAndPassword: ResolvedEmailAndPasswordProviderConfig;
+  social: Record<string, ResolvedSocialProviderConfig>;
 }
 
-export interface ResolvedOidcSsoProvider {
-  type: 'sso';
-  name: string;
-  protocol: 'oidc';
-  config: ResolvedSsoBase & {
-    issuerUrl: string;
-    clientId: string;
-    clientSecret: string;
-  };
+export interface ResolvedApiKeyAuthConfig {
+  enabled: boolean;
+  defaultExpiresIn?: string;
+  prefix?: string;
 }
 
-export interface ResolvedSamlSsoProvider {
-  type: 'sso';
-  name: string;
-  protocol: 'saml';
-  config: ResolvedSsoBase & {
-    entryPoint: string;
-    issuer: string;
-    cert: string;
-  };
+export interface ResolvedMfaAuthConfig {
+  enabled: boolean;
+  otpPeriod: string;
+  issuer?: string;
 }
 
-export type ResolvedSsoProvider =
-  | ResolvedOAuth2SsoProvider
-  | ResolvedOidcSsoProvider
-  | ResolvedSamlSsoProvider;
-
-export type ResolvedAuthProvider =
-  | ResolvedUpAuthProvider
-  | ResolvedApiKeyProvider
-  | ResolvedSsoProvider;
+export interface ResolvedAuthRateLimitConfig {
+  enabled: boolean;
+  window: number;
+  max: number;
+}
 
 export type ResolvedAuthenticationConfig =
   | {enabled: false}
-  | {
+  | (AuthenticationConfigInput & {
       enabled: true;
-      jwtSecret?: string;
-      accessTokenExpiration: string;
-      refreshTokenExpiration: string;
-      sessionStorage: SessionStorageBackend;
-      userModel?: AuthUserModelConfig;
-      providers: ResolvedAuthProvider[];
-    };
+      secret: string;
+    });
 
 export interface ResolvedAppConfig {
   application: ResolvedApplicationConfig;

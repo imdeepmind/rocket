@@ -107,3 +107,57 @@ export async function createTestApp(
   await fastify.ready();
   return fastify;
 }
+
+const mockedSessionsByApp = new WeakMap<
+  FastifyInstance,
+  Map<string, Record<string, unknown>>
+>();
+let mockSessionCounter = 0;
+
+/**
+ * Stub `app.auth.api.getSession` for route tests that run against mocked DBs
+ * instead of a live Better Auth database. Returns a bearer token that
+ * resolves `user` through the real `authPlugin` `request.authenticate` hook.
+ */
+export function mockAuthSession(
+  app: FastifyInstance,
+  user: {id: string | number; email: string | null; [key: string]: unknown},
+): string {
+  if (!app.auth) {
+    throw new Error('mockAuthSession requires authentication to be enabled');
+  }
+
+  let tokenMap = mockedSessionsByApp.get(app);
+  if (!tokenMap) {
+    tokenMap = new Map();
+    mockedSessionsByApp.set(app, tokenMap);
+
+    const originalGetSession = app.auth.api.getSession.bind(app.auth.api);
+    app.auth.api.getSession = (async (opts: {headers: Headers}) => {
+      const authHeader = opts?.headers?.get('authorization');
+      if (authHeader?.startsWith('Bearer ')) {
+        const token = authHeader.slice(7);
+        const matchedUser = tokenMap!.get(token);
+        if (matchedUser) {
+          return {
+            user: matchedUser,
+            session: {
+              id: `mock-session-${token}`,
+              userId: String(matchedUser.id),
+              expiresAt: new Date(Date.now() + 3600_000),
+              token,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+          };
+        }
+      }
+      return originalGetSession(opts as never);
+    }) as typeof app.auth.api.getSession;
+  }
+
+  mockSessionCounter += 1;
+  const token = `mock-token-${mockSessionCounter}`;
+  tokenMap.set(token, user);
+  return token;
+}

@@ -1,81 +1,10 @@
 import {
-  AppConfig,
-  AuthProviderInput,
-  ModelConfig,
-  ModelFieldConfig,
-  ResolvedModelFieldConfig,
-} from '@/interfaces/config';
+  getLockedUserFields,
+  isInjectedAuthModel,
+  RESERVED_AUTH_MODEL_NAMES,
+} from '@/lib/auth/better-auth/models';
 
-type UpAuthProviderInput = Extract<AuthProviderInput, {type: 'up-auth'}>;
-type SsoProviderInput = Extract<AuthProviderInput, {type: 'sso'}>;
-type AnyFieldConfig = ModelFieldConfig | ResolvedModelFieldConfig;
-
-/**
- * Provider names that would shadow static segments of the auth route tree
- * (`/auth/login`, `/auth/providers`, ...) or collide with provider types.
- */
-const RESERVED_PROVIDER_NAMES = new Set([
-  'api-key',
-  'callback',
-  'change-email',
-  'change-password',
-  'edit-me',
-  'forgot-password',
-  'login',
-  'logout',
-  'me',
-  'metadata',
-  'providers',
-  'refresh',
-  'register',
-  'registration',
-  'resend-otp',
-  'sso',
-  'token',
-  'up-auth',
-  'user',
-  'verify',
-]);
-
-function assertField(
-  errors: string[],
-  model: ModelConfig,
-  name: string | undefined,
-  pointer: string,
-): AnyFieldConfig | undefined {
-  /* c8 ignore next - the schema guarantees required fields are present */
-  if (!name) return undefined;
-
-  const field = model.fields[name];
-
-  if (!field) {
-    errors.push(`${pointer}: field does not exist in model`);
-    return undefined;
-  }
-
-  return field;
-}
-
-function assertNullable(
-  errors: string[],
-  model: ModelConfig,
-  name: string | undefined,
-  pointer: string,
-  message?: string,
-): void {
-  /* c8 ignore next - the schema guarantees required fields are present */
-  if (!name) return;
-
-  const field = model.fields[name];
-  if (!field) return;
-
-  if (field.nullable === false && field.default === undefined) {
-    errors.push(
-      message ??
-        `${pointer}: field must be nullable because SSO accounts do not set it`,
-    );
-  }
-}
+import {AppConfig} from '@/interfaces/config';
 
 function validateAbsoluteUrl(
   errors: string[],
@@ -112,376 +41,91 @@ function validateAuthConstraints(config: AppConfig): string[] {
     return errors;
   }
 
-  const providers = authentication.providers ?? [];
-
-  if (providers.length === 0) {
+  if (!authentication.secret || authentication.secret.length < 32) {
     errors.push(
-      '/authentication/providers: at least one provider is required when authentication is enabled',
-    );
-    return errors;
-  }
-
-  const upAuthProviders = providers.filter(
-    (provider): provider is UpAuthProviderInput => provider.type === 'up-auth',
-  );
-  const apiKeyProviders = providers.filter(
-    provider => provider.type === 'api-key',
-  );
-  const ssoProviders = providers.filter(
-    (provider): provider is SsoProviderInput => provider.type === 'sso',
-  );
-
-  if (upAuthProviders.length > 1) {
-    errors.push(
-      '/authentication/providers: at most one up-auth provider may be configured',
+      '/authentication/secret: secret must be at least 32 characters long',
     );
   }
 
-  if (apiKeyProviders.length > 1) {
+  if (!config.application?.baseURL) {
     errors.push(
-      '/authentication/providers: at most one api-key provider may be configured',
+      '/application/baseURL: baseURL is required when authentication is enabled',
+    );
+  } else {
+    validateAbsoluteUrl(
+      errors,
+      config.application.baseURL,
+      '/application/baseURL',
     );
   }
+
+  authentication.trustedOrigins?.forEach((origin, index) => {
+    validateAbsoluteUrl(
+      errors,
+      origin,
+      `/authentication/trustedOrigins/${index}`,
+    );
+  });
+
+  const emailAndPassword = authentication.providers?.emailAndPassword;
+  const emailAndPasswordEnabled = emailAndPassword?.enabled === true;
 
   if (
-    apiKeyProviders.length > 0 &&
-    (upAuthProviders.length > 0 || ssoProviders.length > 0)
+    emailAndPassword?.minPasswordLength !== undefined &&
+    emailAndPassword?.maxPasswordLength !== undefined &&
+    emailAndPassword.minPasswordLength > emailAndPassword.maxPasswordLength
   ) {
     errors.push(
-      "/authentication/providers: 'api-key' cannot be combined with identity providers",
+      '/authentication/providers/emailAndPassword: minPasswordLength must not exceed maxPasswordLength',
     );
   }
 
-  const hasIdentityProvider =
-    upAuthProviders.length > 0 || ssoProviders.length > 0;
-
-  if (hasIdentityProvider && !authentication.jwtSecret) {
+  if (emailAndPasswordEnabled && !config.integrations?.email) {
     errors.push(
-      '/authentication/jwtSecret: jwtSecret is required when up-auth or sso providers are configured',
+      '/authentication/providers/emailAndPassword/enabled: integrations.email must be configured when emailAndPassword is enabled',
     );
   }
 
-  if (!hasIdentityProvider && authentication.jwtSecret) {
+  if (authentication.mfa?.enabled && !config.integrations?.email) {
     errors.push(
-      "/authentication/jwtSecret: jwtSecret must not be provided when only 'api-key' is configured",
+      '/authentication/mfa/enabled: integrations.email must be configured when mfa is enabled',
     );
   }
 
-  const seenProviderNames = new Set<string>();
+  const hasSocialProviders =
+    Object.keys(authentication.providers?.social ?? {}).length > 0;
+  const hasApiKey = authentication.apiKey?.enabled === true;
 
-  for (const provider of ssoProviders) {
-    const normalized = provider.name.toLowerCase();
+  if (!emailAndPasswordEnabled && !hasSocialProviders && !hasApiKey) {
+    errors.push(
+      '/authentication/providers: at least one authentication method must be enabled',
+    );
+  }
 
-    if (RESERVED_PROVIDER_NAMES.has(normalized)) {
+  for (const [modelName, model] of Object.entries(config.data.models)) {
+    if (
+      RESERVED_AUTH_MODEL_NAMES.has(modelName) &&
+      !isInjectedAuthModel(model)
+    ) {
       errors.push(
-        `/authentication/providers: provider name '${provider.name}' is reserved`,
+        `/data/models/${modelName}: model name "${modelName}" is reserved when authentication is enabled`,
       );
     }
+  }
 
-    if (seenProviderNames.has(normalized)) {
-      errors.push(
-        `/authentication/providers: duplicate sso provider name '${provider.name}'`,
-      );
+  const userModel = config.data.models.users;
+  if (userModel && !isInjectedAuthModel(userModel)) {
+    const lockedFields = getLockedUserFields(authentication);
+    for (const fieldName of Object.keys(userModel.fields)) {
+      if (lockedFields.has(fieldName)) {
+        errors.push(
+          `/data/models/users/fields/${fieldName}: core auth field "${fieldName}" cannot be overridden`,
+        );
+      }
     }
-
-    seenProviderNames.add(normalized);
-  }
-
-  // api-key has no user model: nothing further to validate.
-  if (!hasIdentityProvider) {
-    return errors;
-  }
-
-  const userModel = authentication.userModel;
-
-  if (!userModel) {
-    errors.push(
-      '/authentication/userModel: userModel is required when up-auth or sso providers are configured',
-    );
-    return errors;
-  }
-
-  const targetModel = config.data.models[userModel.modelName];
-
-  if (!targetModel) {
-    errors.push('/authentication/userModel/modelName: model does not exist');
-    return errors;
-  }
-
-  if (config.data.models['_ross_sessions']) {
-    errors.push(
-      '/data/models/_ross_sessions: model name is reserved for internal session storage',
-    );
-  }
-
-  assertField(
-    errors,
-    targetModel,
-    userModel.idField,
-    '/authentication/userModel/idField',
-  );
-
-  const providerField = assertField(
-    errors,
-    targetModel,
-    userModel.providerField,
-    '/authentication/userModel/providerField',
-  );
-
-  if (providerField && providerField.type !== 'string') {
-    errors.push(
-      '/authentication/userModel/providerField: field must be of type string',
-    );
-  }
-
-  if (ssoProviders.length > 0 && providerField?.nullable === true) {
-    errors.push(
-      '/authentication/userModel/providerField: field must not be nullable',
-    );
-  }
-
-  const hasSso = ssoProviders.length > 0;
-  const hasUpAuth = upAuthProviders.length > 0;
-
-  for (const provider of upAuthProviders) {
-    validateUpAuthProvider(errors, config, targetModel, provider, hasSso);
-  }
-
-  for (const provider of ssoProviders) {
-    validateSsoProvider(
-      errors,
-      targetModel,
-      provider,
-      hasUpAuth,
-      userModel.providerField,
-      upAuthProviders,
-    );
   }
 
   return errors;
-}
-
-function isFieldUnique(
-  model: ModelConfig,
-  fieldName: string,
-  field: ModelFieldConfig,
-): boolean {
-  if (field.unique === true) {
-    return true;
-  }
-
-  for (const index of Object.values(model.indexes ?? {})) {
-    if (
-      index.unique &&
-      index.fields.length === 1 &&
-      index.fields[0] === fieldName
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function validateUpAuthProvider(
-  errors: string[],
-  config: AppConfig,
-  targetModel: ModelConfig,
-  provider: UpAuthProviderInput,
-  hasSso: boolean,
-): void {
-  const {fields} = provider.config;
-  const base = '/authentication/providers/up-auth/config';
-
-  const emailField = assertField(
-    errors,
-    targetModel,
-    fields.emailField,
-    `${base}/fields/emailField`,
-  );
-  assertField(
-    errors,
-    targetModel,
-    fields.passwordField,
-    `${base}/fields/passwordField`,
-  );
-
-  if (emailField && emailField.type !== 'string') {
-    errors.push(`${base}/fields/emailField: field must be of type string`);
-  }
-
-  if (hasSso) {
-    assertNullable(
-      errors,
-      targetModel,
-      fields.emailField,
-      `${base}/fields/emailField`,
-    );
-    assertNullable(
-      errors,
-      targetModel,
-      fields.passwordField,
-      `${base}/fields/passwordField`,
-    );
-  } else if (emailField) {
-    if (!isFieldUnique(targetModel, fields.emailField, emailField)) {
-      errors.push(`${base}/fields/emailField: field must be unique`);
-    }
-    if (emailField.nullable !== false) {
-      errors.push(
-        `${base}/fields/emailField: field must not be nullable when SSO is not configured`,
-      );
-    }
-  }
-
-  const verifiedField = assertField(
-    errors,
-    targetModel,
-    fields.isVerifiedField,
-    `${base}/fields/isVerifiedField`,
-  );
-
-  if (verifiedField && verifiedField.type !== 'boolean') {
-    errors.push(
-      `${base}/fields/isVerifiedField: field must be of type boolean`,
-    );
-  }
-
-  if (!config.integrations?.email) {
-    errors.push(
-      `${base}/fields/isVerifiedField: integrations.email must be configured when isVerifiedField is set`,
-    );
-  }
-
-  if (provider.config.mfaRequired && !config.integrations?.email) {
-    errors.push(
-      `${base}/mfaRequired: integrations.email must be configured when mfaRequired is true`,
-    );
-  }
-}
-
-function validateSsoProvider(
-  errors: string[],
-  targetModel: ModelConfig,
-  provider: SsoProviderInput,
-  hasUpAuth: boolean,
-  providerField: string,
-  upAuthProviders: UpAuthProviderInput[] = [],
-): void {
-  const {config: providerConfig} = provider;
-  const base = `/authentication/providers/${provider.name}/config`;
-
-  const providerIdField = assertField(
-    errors,
-    targetModel,
-    providerConfig.fields.providerIdField,
-    `${base}/fields/providerIdField`,
-  );
-
-  if (providerIdField && providerIdField.type !== 'string') {
-    errors.push(`${base}/fields/providerIdField: field must be of type string`);
-  }
-
-  if (providerConfig.fields.usernameField) {
-    const ssoUsernameField = assertField(
-      errors,
-      targetModel,
-      providerConfig.fields.usernameField,
-      `${base}/fields/usernameField`,
-    );
-
-    if (ssoUsernameField && ssoUsernameField.type !== 'string') {
-      errors.push(`${base}/fields/usernameField: field must be of type string`);
-    }
-  }
-
-  if (hasUpAuth) {
-    assertNullable(
-      errors,
-      targetModel,
-      providerConfig.fields.providerIdField,
-      `${base}/fields/providerIdField`,
-      `${base}/fields/providerIdField: field must be nullable because up-auth accounts do not set it`,
-    );
-  }
-
-  const mappedColumns = new Set(
-    Object.values(providerConfig.attributeMapping ?? {}),
-  );
-  mappedColumns.add(providerConfig.fields.providerIdField);
-  mappedColumns.add(providerField);
-  if (providerConfig.fields.usernameField) {
-    mappedColumns.add(providerConfig.fields.usernameField);
-  }
-
-  for (const [columnName, columnField] of Object.entries(targetModel.fields)) {
-    if (
-      columnField.primaryKey ||
-      columnField.autoIncrement ||
-      mappedColumns.has(columnName)
-    ) {
-      continue;
-    }
-
-    if (columnField.nullable === false && columnField.default === undefined) {
-      const isUpAuthCredential = upAuthProviders.some(
-        p =>
-          p.config.fields.emailField === columnName ||
-          p.config.fields.passwordField === columnName,
-      );
-
-      if (isUpAuthCredential) {
-        continue;
-      }
-
-      errors.push(
-        `${base}: field '${columnName}' must be nullable or have a default because SSO accounts do not set it`,
-      );
-    }
-  }
-
-  for (const [claim, column] of Object.entries(
-    providerConfig.attributeMapping ?? {},
-  )) {
-    assertField(
-      errors,
-      targetModel,
-      column,
-      `${base}/attributeMapping/${claim}`,
-    );
-  }
-
-  if (providerConfig.failureRedirectUrl && !providerConfig.redirectUrl) {
-    errors.push(
-      `${base}/failureRedirectUrl: redirectUrl is required when failureRedirectUrl is set`,
-    );
-  }
-
-  const callback = validateAbsoluteUrl(
-    errors,
-    providerConfig.callbackUrl,
-    `${base}/callbackUrl`,
-  );
-
-  if (
-    callback &&
-    !callback.pathname.endsWith(`/auth/sso/${provider.name}/callback`)
-  ) {
-    errors.push(
-      `${base}/callbackUrl: must end with /auth/sso/${provider.name}/callback`,
-    );
-  }
-
-  validateAbsoluteUrl(
-    errors,
-    providerConfig.redirectUrl,
-    `${base}/redirectUrl`,
-  );
-  validateAbsoluteUrl(
-    errors,
-    providerConfig.failureRedirectUrl,
-    `${base}/failureRedirectUrl`,
-  );
 }
 
 export default validateAuthConstraints;

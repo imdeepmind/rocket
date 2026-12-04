@@ -2,8 +2,13 @@ import {beforeEach, describe, expect, test} from 'vitest';
 
 import {AuthenticationConfig, ModelConfig} from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 // Model with a single searchable field
 const searchableModel: Record<string, ModelConfig> = {
@@ -52,27 +57,7 @@ const noSearchableModel: Record<string, ModelConfig> = {
   },
 };
 
-const upAuthConfig: AuthenticationConfig = {
-  enabled: true,
-  jwtSecret: 'this-will-never-be-used',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth',
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
-};
+const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
 describe('test search api', () => {
   beforeEach(() => {
@@ -598,8 +583,17 @@ describe('test search api', () => {
   });
 
   describe('authentication', () => {
+    const authSearchModel: Record<string, ModelConfig> = {
+      members: {
+        fields: {
+          id: {type: 'integer', primaryKey: true},
+          name: {type: 'string', apis: ['search']},
+          email: {type: 'string'},
+        },
+      },
+    };
     const apisConfig = {
-      'model.v1.users.name.search': {
+      'model.v1.members.name.search': {
         enabled: true,
         authorization: true,
       },
@@ -608,7 +602,7 @@ describe('test search api', () => {
     test('should return 401 when auth is enabled and no token is provided', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        searchableModel,
+        authSearchModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -616,7 +610,7 @@ describe('test search api', () => {
 
       const response = await fastify.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=test',
+        url: '/v1/members/search/name?name_search=test',
       });
 
       expect(response.statusCode).toBe(401);
@@ -635,17 +629,20 @@ describe('test search api', () => {
 
       const fastify = await createTestApp(
         pgConfig,
-        searchableModel,
+        authSearchModel,
         apisConfig,
         undefined,
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'GET',
-        url: '/v1/users/search/name?name_search=alice',
+        url: '/v1/members/search/name?name_search=alice',
         headers: {
           authorization: `Bearer ${token}`,
         },

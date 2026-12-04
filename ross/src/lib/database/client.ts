@@ -1,4 +1,7 @@
 import Database from 'better-sqlite3';
+import {drizzle as drizzleSqlite} from 'drizzle-orm/better-sqlite3';
+import {drizzle as drizzleMysql} from 'drizzle-orm/mysql2';
+import {drizzle as drizzlePg} from 'drizzle-orm/node-postgres';
 import mysql from 'mysql2/promise';
 import {Pool} from 'pg';
 
@@ -15,6 +18,7 @@ import {
   normalizeSqliteParams,
   normalizeSqliteValue,
 } from './query';
+import {buildDrizzleSchema} from './schema';
 
 export type {CreateDatabaseClientOptions};
 
@@ -47,14 +51,19 @@ export function createDatabaseClient(
     timeout,
     allowDdl = false,
     multipleStatements = false,
+    models = {},
   } = options;
 
   if (engine === 'postgres') {
+    const {tables} = buildDrizzleSchema(models, engine);
     const pool = new Pool({
       connectionString: url,
       statement_timeout: timeout,
       query_timeout: timeout,
     });
+    const builder = drizzlePg({
+      client: pool,
+    }) as unknown as DatabaseQuery['builder'];
 
     const pgQueryFn = async (sql: string, params: unknown[]) => {
       const select = isSelectQuery(sql);
@@ -69,6 +78,8 @@ export function createDatabaseClient(
     return {
       query: makeQueryExecutor(pgQueryFn, allowDdl),
       close: async () => pool.end(),
+      builder,
+      tables,
       beginTransaction: async () => {
         const client = await pool.connect();
         await client.query('BEGIN');
@@ -97,10 +108,14 @@ export function createDatabaseClient(
   }
 
   if (engine === 'sqlite') {
+    const {tables} = buildDrizzleSchema(models, engine);
     const sqlite = new Database(
       url,
       timeout !== undefined ? {timeout} : undefined,
     );
+    const builder = drizzleSqlite({
+      client: sqlite,
+    }) as unknown as DatabaseQuery['builder'];
     const txMutex = new AsyncMutex();
 
     const sqliteQueryFn = async (sql: string, params: unknown[]) => {
@@ -134,6 +149,8 @@ export function createDatabaseClient(
       close: async () => {
         sqlite.close();
       },
+      builder,
+      tables,
       beginTransaction: async () => {
         const unlock = await txMutex.acquire();
         try {
@@ -175,9 +192,13 @@ export function createDatabaseClient(
   }
 
   if (engine === 'mysql') {
+    const {tables} = buildDrizzleSchema(models, engine);
     const pool = multipleStatements
       ? mysql.createPool({uri: url, multipleStatements: true})
       : mysql.createPool(url);
+    const builder = drizzleMysql({
+      client: pool,
+    }) as unknown as DatabaseQuery['builder'];
 
     pool.on('connection', connection => {
       if (typeof (connection as {query?: unknown}).query === 'function') {
@@ -214,6 +235,8 @@ export function createDatabaseClient(
       close: async () => {
         await pool.end();
       },
+      builder,
+      tables,
       beginTransaction: async () => {
         const connection = await pool.getConnection();
         await connection.beginTransaction();

@@ -1,13 +1,14 @@
 import {beforeEach, describe, expect, test} from 'vitest';
 
-import {
-  ApisConfig,
-  AuthenticationConfig,
-  ModelConfig,
-} from '@/interfaces/config';
+import {ApisConfig, ModelConfig} from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 const getAllModel: Record<string, ModelConfig> = {
   users: {
@@ -30,27 +31,7 @@ const getAllModel: Record<string, ModelConfig> = {
   },
 };
 
-const upAuthConfig: AuthenticationConfig = {
-  enabled: true,
-  jwtSecret: 'this-will-never-be-used',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth',
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
-};
+const upAuthConfig = betterAuthConfig;
 
 describe('test get-all api', () => {
   beforeEach(() => {
@@ -511,8 +492,17 @@ describe('test get-all api', () => {
   });
 
   describe('authentication', () => {
+    const authMembersModel: Record<string, ModelConfig> = {
+      members: {
+        fields: {
+          id: {type: 'integer', primaryKey: true},
+          name: {type: 'string'},
+          email: {type: 'string'},
+        },
+      },
+    };
     const apisConfig = {
-      'model.v1.users.unknown.getAll': {
+      'model.v1.members.unknown.getAll': {
         enabled: true,
         authorization: true,
       },
@@ -521,7 +511,7 @@ describe('test get-all api', () => {
     test('should return 401 when auth is enabled and no token is provided', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        getAllModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -529,7 +519,7 @@ describe('test get-all api', () => {
 
       const response = await fastify.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
       });
 
       expect(response.statusCode).toBe(401);
@@ -548,17 +538,20 @@ describe('test get-all api', () => {
 
       const fastify = await createTestApp(
         pgConfig,
-        getAllModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'GET',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },
@@ -608,7 +601,10 @@ describe('test get-all api', () => {
         undefined,
         upAuthConfig,
       );
-      const token = fastify.jwt.sign({id: 7, email: 'alice@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'GET',

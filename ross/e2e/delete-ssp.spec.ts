@@ -2,11 +2,12 @@ import {expect, test} from '@playwright/test';
 
 import {AppConfigInput} from '@/interfaces/config';
 
-import {createE2EServer, E2EServer} from './helpers/server';
+import {createE2EServer, E2EServer, stubE2ESession} from './helpers/server';
 
 const deleteSspE2EConfig: AppConfigInput = {
   application: {
     name: 'Rocket E2E - Delete SSP',
+    baseURL: 'http://localhost:3000',
     logLevel: 'warn',
   },
   infrastructure: {
@@ -19,60 +20,26 @@ const deleteSspE2EConfig: AppConfigInput = {
   },
   integrations: {
     email: {
-      provider: 'dummy',
+      provider: 'sendgrid',
+      config: {
+        apiKey: 'SG.e2e-test-key',
+        fromEmail: 'noreply@example.com',
+      },
     },
   },
   authentication: {
     enabled: true,
-    jwtSecret: 'super-secret-jwt-key-for-delete-ssp-testing-32chars',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
-    },
-    providers: [
-      {
-        type: 'up-auth',
-        config: {
-          fields: {
-            emailField: 'email',
-            passwordField: 'password',
-            isVerifiedField: 'is_active',
-          },
-        },
+    secret: 'super-secret-jwt-key-for-delete-ssp-testing-32chars',
+    delivery: 'both',
+    providers: {
+      emailAndPassword: {
+        enabled: true,
+        requireEmailVerification: true,
       },
-    ],
+    },
   },
   data: {
     models: {
-      users: {
-        fields: {
-          id: {
-            type: 'integer',
-            primaryKey: true,
-            autoIncrement: true,
-            nullable: false,
-          },
-          email: {
-            type: 'string',
-            unique: true,
-            nullable: false,
-          },
-          password: {
-            type: 'string',
-            nullable: false,
-            secret: true,
-          },
-          provider: {
-            type: 'string',
-            nullable: true,
-          },
-          is_active: {
-            type: 'boolean',
-            default: true,
-          },
-        },
-      },
       todos: {
         fields: {
           id: {
@@ -129,8 +96,14 @@ test.describe
   test.beforeAll(async () => {
     server = await createE2EServer(deleteSspE2EConfig);
 
-    user1Token = server.app.jwt.sign({id: 1, email: 'user1@example.com'});
-    user2Token = server.app.jwt.sign({id: 2, email: 'user2@example.com'});
+    user1Token = stubE2ESession(server.app, {
+      id: 1,
+      email: 'user1@example.com',
+    });
+    user2Token = stubE2ESession(server.app, {
+      id: 2,
+      email: 'user2@example.com',
+    });
   });
 
   test.afterAll(async () => {

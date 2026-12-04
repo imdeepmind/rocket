@@ -1,17 +1,26 @@
-import Fastify from 'fastify';
-import jwt from 'jsonwebtoken';
-import {describe, expect, it} from 'vitest';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
+import Fastify from 'fastify';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+
+import migrateDatabase from '@/migrator/index';
 import authPlugin from '@/plugin/auth';
+import databasePlugin from '@/plugin/database';
 
 import {resolveConfig} from '@/lib/config/resolve';
 
 import {ResolvedAppConfig} from '@/interfaces/config';
 
-// Minimal resolved config that enables the up-auth engine. Standalone plugin
-// tests need an explicit fixture because the plugin no longer registers JWT
-// when auth is absent/disabled.
-const upAuthFixture = (): ResolvedAppConfig =>
+import {betterAuthConfig} from '@tests/helpers/auth-config';
+import {sqliteConfig} from '@tests/helpers/test-app';
+
+vi.unmock('better-sqlite3');
+
+const baseFixture = (
+  authentication: ResolvedAppConfig['authentication'],
+): ResolvedAppConfig =>
   ({
     application: {name: 'test', logLevel: 'error'},
     docs: {
@@ -22,358 +31,184 @@ const upAuthFixture = (): ResolvedAppConfig =>
       },
     },
     infrastructure: {
-      database: {engine: 'postgres', connection: {url: ':memory:'}},
+      database: sqliteConfig,
     },
     data: {models: {}},
-    authentication: {
-      enabled: true,
-      jwtSecret: 'this-will-never-be-used',
-      accessTokenExpiration: '15m',
-      refreshTokenExpiration: '7d',
-      sessionStorage: 'db',
-      userModel: {
-        modelName: 'users',
-        idField: 'id',
-        providerField: 'provider',
-      },
-      providers: [
-        {
-          type: 'up-auth',
-          config: {
-            fields: {
-              emailField: 'email',
-              passwordField: 'password',
-              isVerifiedField: 'is_active',
-            },
-            mfaRequired: false,
-          },
-        },
-      ],
-    },
+    authentication,
   }) as unknown as ResolvedAppConfig;
 
-describe('Auth Plugin — up-auth engine', () => {
-  it('should register @fastify/jwt and expose jwt decorator', async () => {
-    const app = Fastify();
-    app.appConfig = upAuthFixture();
-    await app.register(authPlugin);
-    await app.ready();
+describe('Auth Plugin', () => {
+  const tempDirs: string[] = [];
 
-    expect(app.jwt).toBeDefined();
-    expect(typeof app.jwt.sign).toBe('function');
-    expect(typeof app.jwt.verify).toBe('function');
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop()!;
+      rmSync(dir, {recursive: true, force: true});
+    }
   });
 
-  it('should be able to sign and verify a token', async () => {
+  it('does not decorate auth and rejects authenticate when authentication is disabled', async () => {
     const app = Fastify();
-    app.appConfig = upAuthFixture();
+    app.appConfig = baseFixture({enabled: false});
+    await app.register(databasePlugin);
     await app.register(authPlugin);
+
+    app.get('/protected', async request => {
+      await request.authenticate();
+      return {ok: true};
+    });
+
     await app.ready();
 
-    const payload = {id: 1, email: 'test@example.com'};
-    const token = app.jwt.sign(payload);
-    expect(token).toBeDefined();
+    expect(app.auth).toBeUndefined();
 
-    const decoded = app.jwt.verify(token) as typeof payload;
-    expect(decoded.id).toBe(payload.id);
-    expect(decoded.email).toBe(payload.email);
+    const res = await app.inject({method: 'GET', url: '/protected'});
+    expect(res.statusCode).toBe(500);
+    await app.close();
   });
 
-  it('should use jwtSecret from config when provided', async () => {
+  it('rejects authenticate when fastify.auth is not configured', async () => {
     const app = Fastify();
-    app.appConfig = {
-      application: {name: 'test', logLevel: 'error'},
-      docs: {
-        openapi: {
-          enabled: false,
-          path: '/docs',
-          info: {title: 'Test', description: 'Test', version: '1.0.0'},
-        },
-      },
-      infrastructure: {
-        database: {engine: 'postgres', connection: {url: ':memory:'}},
-      },
-      data: {models: {}},
-      authentication: {
-        enabled: true,
-        jwtSecret: 'this-is-a-long-enough-secret-key-for-testing',
-        accessTokenExpiration: '15m',
-        refreshTokenExpiration: '7d',
-        sessionStorage: 'db',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
-        },
-        providers: [
-          {
-            type: 'up-auth',
-            config: {
-              fields: {
-                emailField: 'email',
-                passwordField: 'password',
-                isVerifiedField: 'is_active',
-              },
-              mfaRequired: false,
-            },
+    app.appConfig = resolveConfig(
+      {
+        application: {name: 'test', logLevel: 'error'},
+        docs: {
+          openapi: {
+            enabled: false,
+            path: '/docs',
+            info: {title: 'Test', description: 'Test', version: '1.0.0'},
           },
-        ],
+        },
+        infrastructure: {database: sqliteConfig},
+        data: {models: {}},
+        authentication: betterAuthConfig,
       },
-    } as ResolvedAppConfig;
+      {mode: 'dev'},
+    );
     await app.register(authPlugin);
+
+    app.get('/protected', async request => {
+      await request.authenticate();
+      return {ok: true};
+    });
+
     await app.ready();
+    expect(app.auth).toBeUndefined();
 
-    const payload = {id: 1, email: 'test@example.com'};
-    const token = app.jwt.sign(payload);
-    expect(token).toBeDefined();
-
-    // Verify with the custom secret — should succeed
-    const decoded = app.jwt.verify(token) as typeof payload;
-    expect(decoded.id).toBe(payload.id);
-    expect(decoded.email).toBe(payload.email);
-
-    // Verify with the default secret — should fail
-    expect(() => jwt.verify(token, 'your-super-secret-key')).toThrow();
+    const res = await app.inject({method: 'GET', url: '/protected'});
+    expect(res.statusCode).toBe(500);
+    expect(res.json().message).toBe('Authentication is not configured');
+    await app.close();
   });
 
-  it('should expose authenticate() that verifies JWT', async () => {
+  it('resolves request.user for cookie and bearer sessions and rejects unauthenticated requests', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ross-auth-plugin-'));
+    tempDirs.push(dir);
+    const dbUrl = join(dir, 'auth.db');
+
+    const appConfig = resolveConfig(
+      {
+        application: {name: 'test', logLevel: 'error'},
+        docs: {
+          openapi: {
+            enabled: false,
+            path: '/docs',
+            info: {title: 'Test', description: 'Test', version: '1.0.0'},
+          },
+        },
+        infrastructure: {
+          database: {
+            engine: 'sqlite',
+            connection: {url: dbUrl},
+          },
+        },
+        data: {models: {}},
+        authentication: betterAuthConfig,
+        rbac: {
+          enabled: true,
+          roleField: 'role',
+          defaultRole: 'viewer',
+          roles: {
+            admin: {},
+            viewer: {},
+          },
+        },
+      },
+      {mode: 'dev'},
+    );
+
+    await migrateDatabase(appConfig);
+
     const app = Fastify();
-    app.appConfig = upAuthFixture();
+    app.appConfig = appConfig;
+    await app.register(databasePlugin);
     await app.register(authPlugin);
-    await app.ready();
 
-    const payload = {id: 1, email: 'test@example.com'};
-    const token = app.jwt.sign(payload);
-
-    const res = await app.inject({
-      method: 'GET',
-      url: '/',
-      headers: {authorization: `Bearer ${token}`},
+    app.get('/protected', async request => {
+      await request.authenticate();
+      return {user: request.user};
     });
-    // No route registered, so we expect 404 — the important thing is
-    // that the request had the authenticate method available.
-    expect(res.statusCode).toBe(404);
-  });
 
-  it('should reject invalid JWT via authenticate()', async () => {
-    const app = Fastify();
-    app.appConfig = upAuthFixture();
-    app.get('/test', async (req, reply) => {
-      try {
-        await req.authenticate();
-        return reply.send({ok: true});
-      } catch {
-        return reply.status(401).send({ok: false});
-      }
-    });
-    await app.register(authPlugin);
     await app.ready();
+    expect(app.auth).toBeDefined();
 
-    const res = await app.inject({
+    // 1. Missing session -> 401
+    const unauthRes = await app.inject({method: 'GET', url: '/protected'});
+    expect(unauthRes.statusCode).toBe(401);
+
+    // 2. Invalid bearer token -> 401
+    const invalidRes = await app.inject({
       method: 'GET',
-      url: '/test',
+      url: '/protected',
       headers: {authorization: 'Bearer invalid-token'},
     });
-    expect(res.statusCode).toBe(401);
-  });
-});
+    expect(invalidRes.statusCode).toBe(401);
 
-describe('Auth Plugin — api-key engine', () => {
-  it('should expose authenticate() that accepts valid x-api-key', async () => {
-    const app = Fastify();
-    app.appConfig = {
-      application: {name: 'test', logLevel: 'error'},
-      docs: {
-        openapi: {
-          enabled: false,
-          path: '/docs',
-          info: {title: 'Test', description: 'Test', version: '1.0.0'},
-        },
+    // Create real Better Auth user & session
+    const signUp = await app.auth!.api.signUpEmail({
+      body: {
+        name: 'Alice',
+        email: 'alice@example.com',
+        password: 'supersecretpassword',
       },
-      infrastructure: {
-        database: {engine: 'postgres', connection: {url: ':memory:'}},
-      },
-      data: {models: {}},
-      authentication: {
-        enabled: true,
-        accessTokenExpiration: '15m',
-        refreshTokenExpiration: '7d',
-        sessionStorage: 'db',
-        providers: [
-          {
-            type: 'api-key',
-            config: {key: 'my-secret-key'},
-          },
-        ],
-      },
-    } as ResolvedAppConfig;
-
-    app.get('/test', async (req, reply) => {
-      await req.authenticate();
-      return reply.send({ok: true});
+      asResponse: true,
     });
+    expect(signUp.status).toBe(200);
+    const setCookie = signUp.headers.get('set-cookie');
+    const cookiePair = setCookie?.split(';')[0];
+    expect(cookiePair).toBeTruthy();
 
-    await app.register(authPlugin);
-    await app.ready();
+    const signUpJson = (await signUp.json()) as {
+      token: string | null;
+      user: {id: string; email: string};
+    };
 
-    const res = await app.inject({
+    // 3. Cookie session resolves request.user + defaultRole fallback
+    const cookieRes = await app.inject({
       method: 'GET',
-      url: '/test',
-      headers: {'x-api-key': 'my-secret-key'},
+      url: '/protected',
+      headers: {cookie: cookiePair!},
     });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ok: true});
-  });
-
-  it('should reject wrong x-api-key', async () => {
-    const app = Fastify();
-    app.appConfig = {
-      application: {name: 'test', logLevel: 'error'},
-      docs: {
-        openapi: {
-          enabled: false,
-          path: '/docs',
-          info: {title: 'Test', description: 'Test', version: '1.0.0'},
-        },
-      },
-      infrastructure: {
-        database: {engine: 'postgres', connection: {url: ':memory:'}},
-      },
-      data: {models: {}},
-      authentication: {
-        enabled: true,
-        accessTokenExpiration: '15m',
-        refreshTokenExpiration: '7d',
-        sessionStorage: 'db',
-        providers: [
-          {
-            type: 'api-key',
-            config: {key: 'my-secret-key'},
-          },
-        ],
-      },
-    } as ResolvedAppConfig;
-
-    app.get('/test', async (req, reply) => {
-      try {
-        await req.authenticate();
-        return reply.send({ok: true});
-      } catch {
-        return reply.status(401).send({ok: false});
-      }
+    expect(cookieRes.statusCode).toBe(200);
+    expect(cookieRes.json().user).toMatchObject({
+      id: signUpJson.user.id,
+      email: 'alice@example.com',
+      role: 'viewer',
     });
 
-    await app.register(authPlugin);
-    await app.ready();
-
-    const res = await app.inject({
+    // 4. Bearer session resolves request.user
+    const bearerRes = await app.inject({
       method: 'GET',
-      url: '/test',
-      headers: {'x-api-key': 'wrong-key'},
+      url: '/protected',
+      headers: {authorization: `Bearer ${signUpJson.token}`},
     });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toEqual({ok: false});
-  });
-
-  it('should reject missing x-api-key', async () => {
-    const app = Fastify();
-    app.appConfig = {
-      application: {name: 'test', logLevel: 'error'},
-      docs: {
-        openapi: {
-          enabled: false,
-          path: '/docs',
-          info: {title: 'Test', description: 'Test', version: '1.0.0'},
-        },
-      },
-      infrastructure: {
-        database: {engine: 'postgres', connection: {url: ':memory:'}},
-      },
-      data: {models: {}},
-      authentication: {
-        enabled: true,
-        accessTokenExpiration: '15m',
-        refreshTokenExpiration: '7d',
-        sessionStorage: 'db',
-        providers: [
-          {
-            type: 'api-key',
-            config: {key: 'my-secret-key'},
-          },
-        ],
-      },
-    } as ResolvedAppConfig;
-
-    app.get('/test', async (req, reply) => {
-      try {
-        await req.authenticate();
-        return reply.send({ok: true});
-      } catch {
-        return reply.status(401).send({ok: false});
-      }
+    expect(bearerRes.statusCode).toBe(200);
+    expect(bearerRes.json().user).toMatchObject({
+      id: signUpJson.user.id,
+      email: 'alice@example.com',
+      role: 'viewer',
     });
 
-    await app.register(authPlugin);
-    await app.ready();
-
-    const res = await app.inject({
-      method: 'GET',
-      url: '/test',
-    });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toEqual({ok: false});
-  });
-});
-
-describe('Auth Plugin — empty provider list', () => {
-  it('registers no JWT when no provider can issue tokens', async () => {
-    const app = Fastify();
-    app.appConfig = resolveConfig(
-      {
-        application: {name: 'test'},
-        data: {models: {}},
-        authentication: {enabled: true, providers: []},
-      },
-      {mode: 'dev'},
-    );
-
-    await app.register(authPlugin);
-    await app.ready();
-
-    // Resolved to disabled because no provider was supplied.
-    expect(app.jwt).toBeUndefined();
-  });
-});
-
-describe('Auth Plugin — disabled auth', () => {
-  it('registers no JWT and authenticate() always rejects', async () => {
-    const app = Fastify();
-    app.appConfig = resolveConfig(
-      {
-        application: {name: 'test'},
-        data: {models: {}},
-        authentication: {enabled: false},
-      },
-      {mode: 'dev'},
-    );
-
-    app.get('/test', async (req, reply) => {
-      try {
-        await req.authenticate();
-        return reply.send({ok: true});
-      } catch {
-        return reply.status(401).send({ok: false});
-      }
-    });
-
-    await app.register(authPlugin);
-    await app.ready();
-
-    expect(app.jwt).toBeUndefined();
-
-    const res = await app.inject({method: 'GET', url: '/test'});
-
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toEqual({ok: false});
+    await app.close();
   });
 });

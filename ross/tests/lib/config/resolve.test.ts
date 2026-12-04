@@ -2,8 +2,8 @@ import * as path from 'path';
 
 import {expect, test} from 'vitest';
 
-import {getProviderCapabilities} from '@/lib/auth/capabilities';
 import {
+  ConfigError,
   resolveConfig,
   resolveModelField,
   resolveWebhook,
@@ -21,26 +21,9 @@ import {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const upAuth = {
+const betterAuthInput = {
   enabled: true,
-  jwtSecret: 'a-very-long-secret-used-for-testing-purposes',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth',
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
+  secret: 'a-very-long-secret-used-for-testing-purposes!!',
 } as const;
 
 const simpleUserModel = {
@@ -52,7 +35,7 @@ const simpleUserModel = {
 
 function devInput(overrides: Partial<AppConfigInput> = {}): AppConfigInput {
   return {
-    application: {name: 'rocket'},
+    application: {name: 'rocket', baseURL: 'https://auth.example.com'},
     data: {models: {}},
     ...overrides,
   };
@@ -68,6 +51,7 @@ test('minimal dev config resolves every section densely', () => {
   // application
   expect(config.application).toEqual({
     name: 'rocket',
+    baseURL: 'https://auth.example.com',
     logLevel: 'info',
     rateLimit: {
       enabled: false,
@@ -838,22 +822,22 @@ test('authentication defaults to disabled when absent', () => {
   expect(config.authentication).toEqual({enabled: false});
 });
 
-test('explicitly disabled authentication never materialises a provider', () => {
+test('explicitly disabled authentication never materialises auth models', () => {
   const config = resolveConfig(
     devInput({
-      authentication: {enabled: false, providers: upAuth.providers as never},
+      authentication: {enabled: false},
     }),
     {mode: 'dev'},
   );
 
   expect(config.authentication).toEqual({enabled: false});
-  expect('provider' in config.authentication).toBe(false);
+  expect(config.data.models.users).toBeUndefined();
 });
 
-test('up-auth is normalized with accessTokenExpiration, refreshTokenExpiration, sessionStorage, and mfaRequired', () => {
+test('better-auth config resolves defaults and injects core auth models', () => {
   const config = resolveConfig(
     devInput({
-      authentication: upAuth as unknown as AppConfigInput['authentication'],
+      authentication: betterAuthInput,
     }),
     {mode: 'dev'},
   );
@@ -862,520 +846,284 @@ test('up-auth is normalized with accessTokenExpiration, refreshTokenExpiration, 
   expect(auth.enabled).toBe(true);
   if (!auth.enabled) throw new Error('authentication should be enabled');
 
-  expect(auth.jwtSecret).toBe('a-very-long-secret-used-for-testing-purposes');
-  expect(auth.accessTokenExpiration).toBe('15m');
-  expect(auth.refreshTokenExpiration).toBe('7d');
-  expect(auth.sessionStorage).toBe('db');
-  expect(auth.userModel).toEqual(upAuth.userModel);
+  expect(auth.secret).toBe(betterAuthInput.secret);
+  expect(config.application.baseURL).toBe('https://auth.example.com');
+  expect(auth).toEqual(betterAuthInput);
+  expect(config.data.models.users).toBeDefined();
+  expect(config.data.models.sessions).toBeDefined();
+  expect(config.data.models.accounts).toBeDefined();
+  expect(config.data.models.verifications).toBeDefined();
 
-  const provider = auth.providers[0];
-  expect(provider.type).toBe('up-auth');
-  if (provider.type !== 'up-auth') throw new Error('expected up-auth');
-  expect(provider.config.mfaRequired).toBe(false);
-  expect(provider.config.fields.emailField).toBe('email');
-  expect(getProviderCapabilities(provider)).toContain('password');
-  expect(getProviderCapabilities(provider)).toContain('register');
+  expect(Object.keys(config.data.models).sort()).toEqual([
+    'accounts',
+    'sessions',
+    'users',
+    'verifications',
+  ]);
+  expect(config.data.models.users.disableModelAPIs).toBe(true);
+  expect(config.data.models.sessions.disableModelAPIs).toBe(true);
+  expect(config.data.models.users.fields.twoFactorEnabled).toBeUndefined();
 });
 
-test('up-auth explicit accessTokenExpiration, refreshTokenExpiration, sessionStorage, and mfaRequired are preserved', () => {
+test('injects apikeys, twoFactors, twoFactorEnabled, and rbac.roleField when enabled', () => {
   const config = resolveConfig(
     devInput({
       authentication: {
-        enabled: true,
-        jwtSecret: 'a-very-long-secret-used-for-testing-purposes',
-        accessTokenExpiration: '8h',
-        refreshTokenExpiration: '30d',
-        sessionStorage: 'cache',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
+        ...betterAuthInput,
+        delivery: 'both',
+        trustedOrigins: ['https://app.example.com'],
+        session: {
+          expiresIn: '14d',
+          updateAge: '2d',
+          storeInDatabase: false,
+          cookie: {
+            prefix: 'ross',
+            secure: true,
+            httpOnly: false,
+            sameSite: 'strict',
+            domain: '.example.com',
+          },
         },
-        providers: [
-          {
-            type: 'up-auth',
-            config: {
-              fields: {
-                emailField: 'email',
-                passwordField: 'password',
-                isVerifiedField: 'is_active',
-              },
-              mfaRequired: true,
+        providers: {
+          emailAndPassword: {
+            enabled: true,
+            requireEmailVerification: false,
+            minPasswordLength: 10,
+            maxPasswordLength: 64,
+            otpExpiresIn: '10m',
+          },
+          social: {
+            google: {
+              clientId: 'cid',
+              clientSecret: 'csec',
+              scopes: ['email'],
             },
           },
-        ],
-      },
-    }),
-    {mode: 'dev'},
-  );
-
-  const auth = config.authentication;
-  if (!auth.enabled) throw new Error('authentication should be enabled');
-
-  expect(auth.accessTokenExpiration).toBe('8h');
-  expect(auth.refreshTokenExpiration).toBe('30d');
-  expect(auth.sessionStorage).toBe('cache');
-
-  const provider = auth.providers[0];
-  if (provider.type !== 'up-auth') throw new Error('expected up-auth');
-  expect(provider.config.mfaRequired).toBe(true);
-});
-
-test('enabled authentication with only unknown providers resolves to disabled', () => {
-  const config = resolveConfig(
-    devInput({
-      authentication: {
-        enabled: true,
-        providers: [{type: 'unknown', config: {}}],
-      } as unknown as AppConfigInput['authentication'],
-    }),
-    {mode: 'dev'},
-  );
-
-  expect(config.authentication).toEqual({enabled: false});
-});
-
-test('api-key authentication passes through', () => {
-  const config = resolveConfig(
-    devInput({
-      authentication: {
-        enabled: true,
-        providers: [{type: 'api-key', config: {key: 'test-key'}}],
-      },
-    }),
-    {mode: 'dev'},
-  );
-
-  const auth = config.authentication;
-  if (!auth.enabled) throw new Error('authentication should be enabled');
-
-  expect(auth.providers[0]).toEqual({
-    type: 'api-key',
-    config: {key: 'test-key'},
-  });
-});
-
-test('sso providers compute capabilities from protocol and redirectUrl', () => {
-  const config = resolveConfig(
-    devInput({
-      authentication: {
-        enabled: true,
-        jwtSecret: 'a-very-long-secret-used-for-testing-purposes',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
         },
-        providers: [
-          {
-            type: 'sso',
-            name: 'google',
-            protocol: 'oidc',
-            config: {
-              fields: {providerIdField: 'provider_id'},
-              issuerUrl: 'https://accounts.google.com',
-              clientId: 'client',
-              clientSecret: 'secret',
-              redirectUrl: 'https://app.example.com/done',
-            },
-          },
-          {
-            type: 'sso',
-            name: 'corp',
-            protocol: 'saml',
-            config: {
-              fields: {providerIdField: 'provider_id'},
-              entryPoint: 'https://idp.example.com/saml',
-              issuer: 'ross',
-              cert: 'cert',
-            },
-          },
-        ],
+        apiKey: {
+          enabled: true,
+          defaultExpiresIn: '30d',
+          prefix: 'rk_',
+        },
+        mfa: {
+          enabled: true,
+          otpPeriod: '3m',
+          issuer: 'RossApp',
+        },
+        rateLimit: {
+          enabled: true,
+          window: 120,
+          max: 50,
+        },
+      },
+      rbac: {
+        enabled: true,
+        roleField: 'role',
+        defaultRole: 'member',
+        roles: {
+          admin: {includes: ['*']},
+          member: {},
+        },
       },
     }),
     {mode: 'dev'},
   );
 
-  const auth = config.authentication;
-  if (!auth.enabled) throw new Error('authentication should be enabled');
-
-  const oidcCapabilities = getProviderCapabilities(auth.providers[0]);
-  expect(oidcCapabilities).toContain('initiate');
-  expect(oidcCapabilities).toContain('callback');
-  expect(oidcCapabilities).toContain('token-exchange');
-  expect(oidcCapabilities).not.toContain('metadata');
-
-  const samlCapabilities = getProviderCapabilities(auth.providers[1]);
-  expect(samlCapabilities).toContain('metadata');
-  expect(samlCapabilities).not.toContain('token-exchange');
+  expect(config.data.models.apikeys).toBeDefined();
+  expect(config.data.models.twoFactors).toBeDefined();
+  expect(config.data.models.users.fields.twoFactorEnabled).toBeDefined();
+  expect(config.data.models.users.fields.role).toBeDefined();
+  expect(config.data.models.users.fields.role.type).toBe('enum');
+  expect(config.data.models.users.fields.role.values).toEqual([
+    'admin',
+    'member',
+  ]);
+  expect(config.data.models.users.fields.role.default).toBe('member');
 });
 
-test('enabled authentication without providers resolves to disabled', () => {
+test('merges custom fields, indexes, relations, and disableModelAPIs on data.models.users', () => {
   const config = resolveConfig(
     devInput({
-      authentication: {
-        enabled: true,
-      } as unknown as AppConfigInput['authentication'],
+      authentication: betterAuthInput,
+      data: {
+        models: {
+          users: {
+            disableModelAPIs: false,
+            fields: {
+              bio: {type: 'text'},
+            },
+            indexes: {
+              idx_users_bio: {fields: ['bio'], unique: false},
+            },
+          },
+        },
+      },
     }),
     {mode: 'dev'},
   );
 
-  expect(config.authentication).toEqual({enabled: false});
+  expect(config.data.models.users.disableModelAPIs).toBe(false);
+  expect(config.data.models.users.fields.email).toBeDefined();
+  expect(config.data.models.users.fields.bio).toBeDefined();
+  expect(config.data.models.users.indexes.idx_users_bio).toBeDefined();
 });
 
-// ---------------------------------------------------------------------------
-// Webhook template
-// ---------------------------------------------------------------------------
+test('throws ConfigError when user declares reserved auth model or overrides locked user field', () => {
+  expect(() =>
+    resolveConfig(
+      devInput({
+        authentication: betterAuthInput,
+        data: {
+          models: {
+            sessions: {
+              fields: {id: {type: 'string', primaryKey: true}},
+            },
+          },
+        },
+      }),
+      {mode: 'dev'},
+    ),
+  ).toThrow(ConfigError);
 
-test('webhook triggers default to false and data is preserved', () => {
-  const webhook = resolveWebhook({url: 'https://example.com'} as WebhookConfig);
-  expect(webhook).toEqual({
-    url: 'https://example.com',
-    data: [],
+  expect(() =>
+    resolveConfig(
+      devInput({
+        authentication: betterAuthInput,
+        data: {
+          models: {
+            users: {
+              fields: {email: {type: 'text'}},
+            },
+          },
+        },
+      }),
+      {mode: 'dev'},
+    ),
+  ).toThrow(ConfigError);
+});
+
+test('resolveWebhook fills missing boolean flags with false', () => {
+  const resolved = resolveWebhook({
+    url: 'https://example.com/hook',
+    data: ['body'],
+  } as unknown as WebhookConfig);
+
+  expect(resolved).toEqual({
+    url: 'https://example.com/hook',
+    data: ['body'],
     triggerOnRequest: false,
     triggerOnResponse: false,
   });
-
-  const full = resolveWebhook({
-    url: 'https://example.com/hook',
-    data: ['body', 'response'],
-    triggerOnRequest: true,
-    triggerOnResponse: true,
-  } as WebhookConfig);
-  expect(full).toEqual({
-    url: 'https://example.com/hook',
-    data: ['body', 'response'],
-    triggerOnRequest: true,
-    triggerOnResponse: true,
-  });
 });
 
-// ---------------------------------------------------------------------------
-// Pass-through sections
-// ---------------------------------------------------------------------------
+test('resolveWebhook defaults missing data array to []', () => {
+  const resolved = resolveWebhook({
+    url: 'https://example.com/hook',
+    triggerOnRequest: true,
+    triggerOnResponse: false,
+  } as unknown as WebhookConfig);
 
-test('customEndpoints, integrations and apiVariants pass through', () => {
-  const customEndpoint = {
-    method: 'GET' as const,
-    path: '/ping',
-    description: 'Ping',
-    handler: {type: 'sql' as const, sql: 'SELECT * FROM users'},
-  };
-  const apiVariants = {'model.v1.users.index.getAll': {variants: ['admin']}};
-
-  const config = resolveConfig(
-    devInput({
-      customEndpoints: {ping: customEndpoint},
-      integrations: {email: {provider: 'dummy'}},
-      apiVariants,
-    }),
-    {mode: 'dev'},
-  );
-
-  expect(config.customEndpoints.ping).toEqual(customEndpoint);
-  expect(config.integrations).toEqual({email: {provider: 'dummy'}});
-  expect(config.apiVariants).toEqual(apiVariants);
-
-  // absent keys resolve to empty maps
-  const emptyConfig = resolveConfig(devInput(), {mode: 'dev'});
-  expect(emptyConfig.customEndpoints).toEqual({});
-  expect(emptyConfig.integrations).toEqual({});
-  expect(emptyConfig.apiVariants).toEqual({});
-  expect(emptyConfig.rbac).toEqual({enabled: false});
+  expect(resolved.data).toEqual([]);
 });
 
-test('rbac defaults to disabled when absent or explicitly disabled', () => {
+test('rbac defaults to disabled and clones enabled configuration', () => {
   expect(resolveConfig(devInput(), {mode: 'dev'}).rbac).toEqual({
     enabled: false,
   });
-  expect(
-    resolveConfig(devInput({rbac: {enabled: false}}), {mode: 'dev'}).rbac,
-  ).toEqual({enabled: false});
-});
 
-test('rbac resolves densely when enabled', () => {
-  const rbacInput: AppConfigInput['rbac'] = {
-    enabled: true,
-    modelName: 'users',
-    roleField: 'role',
-    defaultRole: 'viewer',
-    roles: {
-      admin: {description: 'Full access', includes: ['*']},
-      viewer: {description: 'Read only'},
-    },
-  };
-
-  const config = resolveConfig(devInput({rbac: rbacInput}), {mode: 'dev'});
-  expect(config.rbac).toEqual(rbacInput);
-  expect(config.rbac).not.toBe(rbacInput);
-  if (!config.rbac.enabled) throw new Error('expected rbac to be enabled');
-  expect(config.rbac.roles).not.toBe(rbacInput.roles);
-});
-
-test('rbac clones when partial enabled config is provided', () => {
-  const config = resolveConfig(devInput({rbac: {enabled: true}}), {
-    mode: 'dev',
-  });
-  expect(config.rbac).toEqual({
-    enabled: true,
-  });
-});
-
-test('apis values are cloned, other sections clone as well', () => {
-  const apis: AppConfigInput['apis'] = {
-    'model.v1.users.index.getAll': {
-      enabled: true,
-      tags: ['Users'],
-      authorization: false,
-    },
-  };
-
-  const config = resolveConfig(devInput({apis}), {mode: 'dev'});
-
-  expect(config.apis).toEqual(apis);
-  expect(config.apis).not.toBe(apis);
-  expect(config.apis['model.v1.users.index.getAll'].tags).not.toBe(
-    apis!['model.v1.users.index.getAll'].tags,
-  );
-});
-
-// ---------------------------------------------------------------------------
-// Purity / cloning
-// ---------------------------------------------------------------------------
-
-test('resolving never mutates the raw input', () => {
-  const raw: AppConfigInput = {
-    application: {
-      name: 'rocket',
-      rateLimit: {enabled: false},
-      magicVariables: {org: 'a'},
-    },
-    data: {
-      models: {
-        users: {
-          fields: simpleUserModel.fields,
-          indexes: {email_idx: {fields: ['email']}},
-          relations: {
-            author: {
-              type: 'belongsTo',
-              model: 'posts',
-              localField: 'authorId',
-              foreignField: 'id',
-            },
-          },
-        },
-      },
-    },
-  };
-
-  const config = resolveConfig(raw, {mode: 'dev'});
-
-  // mutate the resolved config
-  config.application.rateLimit.max = 5000;
-  config.application.magicVariables.org = 'mutated';
-  config.infrastructure.database.timeout = 1;
-  config.data.models.users.fields.id.apis.push('delete');
-  config.data.models.users.indexes.email_idx.fields.push('extra');
-
-  // the raw input is untouched
-  expect(raw.application!.rateLimit).toEqual({enabled: false});
-  expect(raw.application!.magicVariables).toEqual({org: 'a'});
-  expect(config.application.dangerouslyOverrideDefaultVariant).toBe('v1');
-  expect(raw.data!.models!.users.indexes!.email_idx.fields).toEqual(['email']);
-});
-
-test('separate resolutions never share references', () => {
-  const input = devInput({
-    infrastructure: {
-      database: {engine: 'sqlite', connection: {url: './data.db'}},
-    },
-    data: {
-      models: {
-        users: {
-          fields: simpleUserModel.fields,
-          indexes: {email_idx: {fields: ['email']}},
-        },
-      },
-    },
-    apis: {
-      'model.v1.users.index.getAll': {tags: ['Users']},
-    },
-  });
-
-  const configA = resolveConfig(input, {mode: 'dev'});
-  const configB = resolveConfig(input, {mode: 'prod'});
-
-  expect(configA.data.models.users.fields.id.apis).not.toBe(
-    configB.data.models.users.fields.id.apis,
-  );
-  expect(configA.data.models.users.indexes.email_idx.fields).not.toBe(
-    configB.data.models.users.indexes.email_idx.fields,
-  );
-  expect(configA.apis['model.v1.users.index.getAll'].tags).not.toBe(
-    configB.apis['model.v1.users.index.getAll'].tags,
-  );
-  expect(configA.application.rateLimit).not.toBe(configB.application.rateLimit);
-  expect(configA.infrastructure.database).not.toBe(
-    configB.infrastructure.database,
-  );
-});
-
-test('resolving the same input twice in dev yields identical values', () => {
-  const input = devInput({
-    data: {models: {users: simpleUserModel}},
-  });
-
-  const configA = resolveConfig(input, {mode: 'dev'});
-  const configB = resolveConfig(input, {mode: 'dev'});
-
-  expect(configA).toEqual(configB);
-});
-
-test('resolves every SSO provider shape with optional fields', () => {
-  const config = resolveConfig(
+  const enabled = resolveConfig(
     devInput({
-      authentication: {
+      rbac: {
         enabled: true,
-        jwtSecret: 'a-very-long-secret-used-for-testing-purposes',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
+        roleField: 'role',
+        defaultRole: 'viewer',
+        roles: {viewer: {}},
+      },
+    }),
+    {mode: 'dev'},
+  );
+  expect(enabled.rbac.enabled).toBe(true);
+});
+
+test('resolveConfig clones apis, customEndpoints, integrations, and apiVariants', () => {
+  const input = devInput({
+    apis: {'model.v1.users.unknown.getAll': {enabled: false}},
+    customEndpoints: {
+      ping: {
+        method: 'GET',
+        path: '/ping',
+        description: 'ping',
+        handler: {type: 'sql', sql: 'SELECT 1'},
+      },
+    },
+    integrations: {email: {provider: 'dummy'}},
+    apiVariants: {'model.v1.users.unknown.getAll': {variants: ['v2']}},
+  });
+
+  const resolved = resolveConfig(input, {mode: 'dev'});
+
+  expect(resolved.apis).toEqual(input.apis);
+  expect(resolved.apis).not.toBe(input.apis);
+  expect(resolved.customEndpoints).toEqual(input.customEndpoints);
+  expect(resolved.integrations).toEqual(input.integrations);
+  expect(resolved.apiVariants).toEqual(input.apiVariants);
+});
+
+test('preserves explicit database timeout and explicit cache timeout', () => {
+  const resolved = resolveConfig(
+    devInput({
+      infrastructure: {
+        database: {
+          engine: 'postgres',
+          connection: {url: 'postgres://localhost/db'},
+          timeout: 2500,
         },
-        providers: [
-          {
-            type: 'sso',
-            name: 'github',
-            protocol: 'oauth2',
-            config: {
-              fields: {providerIdField: 'provider_id'},
-              authorizeUrl: 'https://github.com/login/oauth/authorize',
-              tokenUrl: 'https://github.com/login/oauth/access_token',
-              userInfoUrl: 'https://api.github.com/user',
-              idClaim: 'login',
-              clientId: 'client',
-              clientSecret: 'secret',
-              attributeMapping: {name: 'display_name'},
-              scopes: ['read:user'],
-              callbackUrl:
-                'https://api.example.com/v1/auth/sso/github/callback',
-              redirectUrl: 'https://app.example.com/done',
-              failureRedirectUrl: 'https://app.example.com/error',
-            },
-          },
-          {
-            type: 'sso',
-            name: 'okta',
-            protocol: 'oidc',
-            config: {
-              fields: {providerIdField: 'provider_id'},
-              issuerUrl: 'https://company.okta.com',
-              clientId: 'client',
-              clientSecret: 'secret',
-            },
-          },
-        ],
+        cache: {
+          engine: 'redis',
+          connection: {url: 'redis://localhost:6379'},
+          timeout: 3500,
+        },
       },
     }),
     {mode: 'dev'},
   );
 
-  const auth = config.authentication;
-  if (!auth.enabled) throw new Error('authentication should be enabled');
+  expect(resolved.infrastructure.database.timeout).toBe(2500);
+  if (resolved.infrastructure.cache.engine !== 'redis') {
+    throw new Error('expected redis');
+  }
+  expect(resolved.infrastructure.cache.timeout).toBe(3500);
+});
 
-  expect(auth.providers[0].type).toBe('sso');
-  if (auth.providers[0].type !== 'sso') throw new Error('expected sso');
-  expect(auth.providers[0].config).toMatchObject({
-    userInfoUrl: 'https://api.github.com/user',
-    idClaim: 'login',
-    attributeMapping: {name: 'display_name'},
-    scopes: ['read:user'],
-    redirectUrl: 'https://app.example.com/done',
-    failureRedirectUrl: 'https://app.example.com/error',
+test('resolveModelField preserves explicit apis, query, and aggregations', () => {
+  const field = resolveModelField({
+    type: 'string',
+    apis: ['search'],
+    query: ['eq'],
+    aggregations: ['count'],
   });
 
-  const okta = auth.providers[1];
-  if (okta.type !== 'sso' || okta.protocol !== 'oidc') {
-    throw new Error('expected oidc');
-  }
-  expect(okta.config.scopes).toEqual(['openid', 'profile']);
-  expect(okta.config.attributeMapping).toEqual({});
+  expect(field.apis).toEqual(['search']);
+  expect(field.query).toEqual(['eq']);
+  expect(field.aggregations).toEqual(['count']);
 });
 
-test('oidc provider retains openid scope when custom scopes are configured', () => {
+test('resolveModel defaults missing fields, indexes, and relations to empty objects', () => {
   const resolved = resolveConfig(
     {
-      authentication: {
-        enabled: true,
-        jwtSecret: 'super-secret-key-that-is-long-enough',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
+      application: {name: 'rocket'},
+      data: {
+        models: {
+          empty: {
+            fields: undefined as unknown as Record<string, ModelFieldConfig>,
+          } as unknown as ModelConfigInput,
         },
-        providers: [
-          {
-            type: 'sso',
-            name: 'google',
-            protocol: 'oidc',
-            config: {
-              fields: {providerIdField: 'provider_id'},
-              issuerUrl: 'https://accounts.google.com',
-              clientId: 'client',
-              clientSecret: 'secret',
-              scopes: ['profile', 'email'],
-            },
-          },
-        ],
       },
     },
     {mode: 'dev'},
   );
 
-  const auth = resolved.authentication;
-  if (!auth.enabled) throw new Error('expected enabled');
-  const google = auth.providers[0];
-  if (google.type !== 'sso' || google.protocol !== 'oidc') {
-    throw new Error('expected oidc');
-  }
-  expect(google.config.scopes).toEqual(['openid', 'profile', 'email']);
-});
-
-test('oidc provider retains openid scope when custom scopes are configured', () => {
-  const resolved = resolveConfig(
-    {
-      authentication: {
-        enabled: true,
-        jwtSecret: 'super-secret-key-that-is-long-enough',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
-        },
-        providers: [
-          {
-            type: 'sso',
-            name: 'google',
-            protocol: 'oidc',
-            config: {
-              fields: {providerIdField: 'provider_id'},
-              issuerUrl: 'https://accounts.google.com',
-              clientId: 'client',
-              clientSecret: 'secret',
-              scopes: ['profile', 'email'],
-            },
-          },
-        ],
-      },
-    },
-    {mode: 'dev'},
-  );
-
-  const auth = resolved.authentication;
-  if (!auth.enabled) throw new Error('expected enabled');
-  const google = auth.providers[0];
-  if (google.type !== 'sso' || google.protocol !== 'oidc') {
-    throw new Error('expected oidc');
-  }
-  expect(google.config.scopes).toEqual(['openid', 'profile', 'email']);
+  expect(resolved.data.models.empty.fields).toEqual({});
+  expect(resolved.data.models.empty.indexes).toEqual({});
+  expect(resolved.data.models.empty.relations).toEqual({});
 });

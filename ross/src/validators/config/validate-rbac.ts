@@ -1,3 +1,8 @@
+import {
+  AUTH_USER_MODEL,
+  getLockedUserFields,
+} from '@/lib/auth/better-auth/models';
+
 import {AppConfig, ResolvedAppConfig} from '@/interfaces/config';
 
 function validateRbacConstraints(
@@ -26,36 +31,23 @@ function validateRbacConstraints(
   // 1. Authentication requirement:
   if (!config.authentication || !config.authentication.enabled) {
     errors.push('/rbac: authentication must be enabled when rbac is enabled');
-  } else if (
-    (config.authentication.providers ?? []).some(
-      provider => provider.type === 'api-key',
-    )
-  ) {
-    errors.push(
-      "/rbac: static 'api-key' authentication cannot be used when rbac is enabled",
-    );
   }
 
-  // 2. Model & Field Integrity:
-  const models = config.data?.models;
-  const modelName = rbac.modelName;
+  // 2. Role field integrity on the Better Auth `user` model:
   const roleField = rbac.roleField;
-
-  const model = models && modelName ? models[modelName] : undefined;
-  if (!model) {
+  if (!roleField) {
+    errors.push('/rbac/roleField: roleField is required when rbac is enabled');
+  } else if (getLockedUserFields(config.authentication).has(roleField)) {
     errors.push(
-      `/rbac/modelName: model "${modelName}" does not exist in data.models`,
+      `/rbac/roleField: "${roleField}" collides with a locked core auth field on "${AUTH_USER_MODEL}"`,
     );
   } else {
-    const field = roleField ? model.fields?.[roleField] : undefined;
-    if (!field) {
-      errors.push(
-        `/rbac/roleField: field "${roleField}" does not exist in model "${modelName}"`,
-      );
-    } else {
+    const userModel = config.data?.models?.[AUTH_USER_MODEL];
+    const field = userModel?.fields?.[roleField];
+    if (field) {
       if (field.type !== 'string' && field.type !== 'enum') {
         errors.push(
-          `/rbac/roleField: field "${roleField}" in model "${modelName}" must be of type string or enum`,
+          `/rbac/roleField: field "${roleField}" in model "${AUTH_USER_MODEL}" must be of type string or enum`,
         );
       }
 

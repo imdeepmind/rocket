@@ -2,7 +2,12 @@ import {describe, expect, test} from 'vitest';
 
 import {AuthenticationConfig} from '@/interfaces/config';
 
-import {createTestApp, pgConfig} from '@tests/helpers/test-app';
+import {betterAuthConfig} from '@tests/helpers/auth-config';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+} from '@tests/helpers/test-app';
 
 describe('test custom-endpoints api', () => {
   const customEndpoints = {
@@ -41,27 +46,7 @@ describe('test custom-endpoints api', () => {
     },
   };
 
-  const upAuthConfig: AuthenticationConfig = {
-    enabled: true,
-    jwtSecret: 'this-will-never-be-used',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
-    },
-    providers: [
-      {
-        type: 'up-auth',
-        config: {
-          fields: {
-            emailField: 'email',
-            passwordField: 'password',
-            isVerifiedField: 'is_active',
-          },
-        },
-      },
-    ],
-  };
+  const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
   describe('happy path', () => {
     test('should register GET custom endpoints and validate querystrings', async () => {
@@ -328,7 +313,10 @@ describe('test custom-endpoints api', () => {
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'GET',
@@ -346,8 +334,8 @@ describe('test custom-endpoints api', () => {
 
     test('should register security schema when api-key auth is enabled', async () => {
       const apiKeyAuthConfig: AuthenticationConfig = {
-        enabled: true,
-        providers: [{type: 'api-key', config: {key: 'test-key-123'}}],
+        ...betterAuthConfig,
+        apiKey: {enabled: true},
       };
 
       const fastify = await createTestApp(
@@ -358,11 +346,16 @@ describe('test custom-endpoints api', () => {
         apiKeyAuthConfig,
       );
 
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
+
       const response = await fastify.inject({
         method: 'GET',
         url: '/v1/custom-endpoints/search-users',
         headers: {
-          'x-api-key': 'test-key-123',
+          authorization: `Bearer ${token}`,
         },
         query: {status: 'active', minAge: '18'},
       });

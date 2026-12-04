@@ -35,3 +35,44 @@ export interface MigrationRunResult {
   applied: string[];
   skipped: string[];
 }
+
+export interface RenameOrCreateMissingHint {
+  type: 'rename_or_create';
+  kind: string;
+  entity: string[];
+}
+
+export interface ConfirmDataLossMissingHint {
+  type: 'confirm_data_loss';
+  kind: string;
+  entity: string[];
+  reason?: string;
+}
+
+export type MissingHintItem =
+  | RenameOrCreateMissingHint
+  | ConfirmDataLossMissingHint;
+
+export interface MissingHintsErrorShape {
+  code: 'missing_hints';
+  missingHints: MissingHintItem[];
+  message?: string;
+}
+
+export type HintRecord = Record<string, unknown>;
+
+export interface PromptIO {
+  input: NodeJS.ReadableStream;
+  output: NodeJS.WritableStream;
+}
+
+export type TableQueryFn = (
+  sql: string,
+  params?: unknown[],
+) => Promise<Array<Record<string, unknown>>>;
+
+export interface MigrateDatabaseOptions {
+  hints?: HintRecord[];
+  force?: boolean;
+  interactive?: boolean;
+}

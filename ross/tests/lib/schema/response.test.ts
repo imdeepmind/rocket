@@ -95,37 +95,11 @@ const baseConfig = {
   data: {models: {}},
 } as unknown as ResolvedAppConfig;
 
-const upAuthProviders = [
-  {
-    type: 'up-auth',
-    name: 'up-auth',
-    capabilities: new Set(['password']),
-    config: {
-      fields: {
-        emailField: 'email',
-        passwordField: 'password',
-        isVerifiedField: 'is_active',
-      },
-      mfaRequired: false,
-    },
-  },
-];
-
-const apiKeyProviders = [
-  {
-    type: 'api-key',
-    name: 'api-key',
-    capabilities: new Set(),
-    config: {key: 'test-key'},
-  },
-];
-
 test('should return empty array when authentication is disabled', () => {
   const config = {
     ...baseConfig,
     authentication: {
       enabled: false,
-      providers: upAuthProviders,
     },
   } as unknown as ResolvedAppConfig;
   expect(buildSecurityArray(config, true)).toEqual([]);
@@ -136,32 +110,46 @@ test('should return empty array when authentication is disabled and authorizatio
     ...baseConfig,
     authentication: {
       enabled: false,
-      providers: upAuthProviders,
     },
   } as unknown as ResolvedAppConfig;
   expect(buildSecurityArray(config, false)).toEqual([]);
 });
 
-test('should return bearerAuth when provider is up-auth and authorization is true', () => {
+test('should default delivery to cookie when omitted', () => {
   const config = {
     ...baseConfig,
     authentication: {
       enabled: true,
-      providers: upAuthProviders,
+    },
+  } as unknown as ResolvedAppConfig;
+  expect(buildSecurityArray(config, true)).toEqual([{cookieAuth: []}]);
+});
+
+test('should return bearerAuth when delivery is bearer and authorization is true', () => {
+  const config = {
+    ...baseConfig,
+    authentication: {
+      enabled: true,
+      delivery: 'bearer',
+      apiKey: {enabled: false},
     },
   } as unknown as ResolvedAppConfig;
   expect(buildSecurityArray(config, true)).toEqual([{bearerAuth: []}]);
 });
 
-test('should return apiKeyAuth when provider is api-key and authorization is true', () => {
+test('should return apiKeyAuth when apiKey is enabled and authorization is true', () => {
   const config = {
     ...baseConfig,
     authentication: {
       enabled: true,
-      providers: apiKeyProviders,
+      delivery: 'cookie',
+      apiKey: {enabled: true},
     },
   } as unknown as ResolvedAppConfig;
-  expect(buildSecurityArray(config, true)).toEqual([{apiKeyAuth: []}]);
+  expect(buildSecurityArray(config, true)).toEqual([
+    {apiKeyAuth: []},
+    {cookieAuth: []},
+  ]);
 });
 
 test('should return empty array when authorization is false even if auth is enabled', () => {
@@ -169,19 +157,41 @@ test('should return empty array when authorization is false even if auth is enab
     ...baseConfig,
     authentication: {
       enabled: true,
-      providers: upAuthProviders,
+      delivery: 'bearer',
+      apiKey: {enabled: false},
     },
   } as unknown as ResolvedAppConfig;
   expect(buildSecurityArray(config, false)).toEqual([]);
 });
 
-test('should return empty array when authorization is false with api-key provider', () => {
+test('should default delivery to cookie when omitted', () => {
   const config = {
     ...baseConfig,
     authentication: {
       enabled: true,
-      providers: apiKeyProviders,
+    },
+  } as unknown as ResolvedAppConfig;
+  expect(buildSecurityArray(config, true)).toEqual([{cookieAuth: []}]);
+});
+
+test('should return empty array when authorization is false with apiKey enabled', () => {
+  const config = {
+    ...baseConfig,
+    authentication: {
+      enabled: true,
+      delivery: 'cookie',
+      apiKey: {enabled: true},
     },
   } as unknown as ResolvedAppConfig;
   expect(buildSecurityArray(config, false)).toEqual([]);
+});
+
+test('should default delivery to cookie when omitted', () => {
+  const config = {
+    ...baseConfig,
+    authentication: {
+      enabled: true,
+    },
+  } as unknown as ResolvedAppConfig;
+  expect(buildSecurityArray(config, true)).toEqual([{cookieAuth: []}]);
 });

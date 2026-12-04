@@ -19,6 +19,7 @@ import {registerHealthRoute} from '@/routes/health';
 
 import {AppConfigInput, ResolvedAppConfig} from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {
   pgClientQueryMock,
   pgQueryMock,
@@ -408,29 +409,9 @@ describe('Healthcheck Route (GET /api/health)', () => {
   });
 
   describe('Security, Auth & Middleware Bypass', () => {
-    it('bypasses up-auth authentication without credentials', async () => {
+    it('bypasses authentication without credentials', async () => {
       app = await createHealthApp({
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret-1234567890-test-secret',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
+        authentication: betterAuthConfig,
       });
 
       const res = await app.inject({
@@ -445,8 +426,8 @@ describe('Healthcheck Route (GET /api/health)', () => {
     it('bypasses api-key authentication without x-api-key header', async () => {
       app = await createHealthApp({
         authentication: {
-          enabled: true,
-          providers: [{type: 'api-key', config: {key: 'super-secret-key'}}],
+          ...betterAuthConfig,
+          apiKey: {enabled: true},
         },
       });
 

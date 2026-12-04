@@ -1,6 +1,7 @@
 {
   "application": {
     "name": "CORS Example API",
+    "baseURL": "http://localhost:3000",
     "cors": {
       "enabled": true,
       "origins": [

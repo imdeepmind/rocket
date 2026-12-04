@@ -5,7 +5,11 @@ import {defineConfig} from '@/lib/config/define';
 import {AppConfigInput} from '@/interfaces/config';
 
 const minimalConfig: AppConfigInput = {
-  application: {name: 'Test App', logLevel: 'info'},
+  application: {
+    name: 'Test App',
+    baseURL: 'http://localhost:3000',
+    logLevel: 'info',
+  },
   infrastructure: {
     database: {engine: 'sqlite', connection: {url: './test.db'}},
   },
@@ -39,7 +43,11 @@ describe('defineConfig', () => {
 
     const config = defineConfig({
       ...minimalConfig,
-      application: {name: 'env:ROSS_TEST_APP_NAME', logLevel: 'info'},
+      application: {
+        name: 'env:ROSS_TEST_APP_NAME',
+        baseURL: 'http://localhost:3000',
+        logLevel: 'info',
+      },
     });
 
     expect(config.application.name).toBe('From Env');

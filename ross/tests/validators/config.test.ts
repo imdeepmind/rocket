@@ -2,7 +2,7 @@ import * as fs from 'fs';
 
 import {describe, expect, it, vi} from 'vitest';
 
-import {getProviderCapabilities} from '@/lib/auth/capabilities';
+import {resolveAndValidateConfig} from '@/lib/config/pipeline';
 import {resolveConfig} from '@/lib/config/resolve';
 
 import {
@@ -63,6 +63,7 @@ const getDefaultModelConfig = (): Record<string, ModelConfig> => {
 const rawBaseConfig: AppConfig = {
   application: {
     name: 'Test App',
+    baseURL: 'http://localhost:3000',
     logLevel: 'info',
   },
   docs: {
@@ -2063,7 +2064,10 @@ describe('validateValidApplicationConfig', () => {
   ])('Scenario: $name . should return', ({patch}) => {
     const config: AppConfig = {
       ...validBaseConfig,
-      application: patch as AppConfig['application'],
+      application: {
+        baseURL: 'http://localhost:3000',
+        ...patch,
+      } as AppConfig['application'],
     };
 
     expect(validateConfig(config as unknown as AppConfig)).toMatchObject({
@@ -3656,6 +3660,7 @@ describe('validateCacheOptional', () => {
       ...validBaseConfig,
       application: {
         name: 'Test App',
+        baseURL: 'http://localhost:3000',
         logLevel: 'info',
       },
     };
@@ -3871,86 +3876,29 @@ describe('validateValidmodelConfig', () => {
   });
 });
 
-const authModels = {
-  users: {
-    fields: {
-      id: {type: 'integer', primaryKey: true},
-      email: {type: 'string', nullable: true},
-      password: {type: 'string', nullable: true},
-      is_active: {type: 'boolean'},
-      provider: {type: 'string'},
-      provider_id: {type: 'string'},
-      display_name: {type: 'string'},
-    },
-  },
-} as unknown as Record<string, ModelConfig>;
-
-const upAuthOnlyModels = {
-  users: {
-    fields: {
-      id: {type: 'integer', primaryKey: true},
-      email: {type: 'string', unique: true, nullable: false},
-      password: {type: 'string', nullable: false},
-      is_active: {type: 'boolean'},
-      provider: {type: 'string'},
-      provider_id: {type: 'string', nullable: true},
-      display_name: {type: 'string'},
-    },
-  },
-} as unknown as Record<string, ModelConfig>;
-
 const authBase = () => ({
-  application: {name: 'Auth Test'},
-  data: {models: authModels},
+  application: {name: 'Auth Test', baseURL: 'https://auth.example.com'},
+  data: {
+    models: {
+      posts: {
+        fields: {
+          id: {type: 'integer', primaryKey: true},
+          title: {type: 'string'},
+        },
+      },
+    } as unknown as Record<string, ModelConfig>,
+  },
   integrations: {
     email: {provider: 'dummy'},
   },
   authentication: {
     enabled: true as const,
-    jwtSecret: 'this-is-a-long-enough-secret-key',
-    userModel: {
-      modelName: 'users',
-      idField: 'id',
-      providerField: 'provider',
+    secret: 'this-is-a-long-enough-secret-key!!',
+    providers: {
+      emailAndPassword: {enabled: true},
     },
-    providers: [] as unknown[],
   },
 });
-
-const upAuthProvider = {
-  type: 'up-auth',
-  config: {
-    fields: {
-      emailField: 'email',
-      passwordField: 'password',
-      isVerifiedField: 'is_active',
-    },
-  },
-};
-
-const oidcProvider = {
-  type: 'sso',
-  name: 'google',
-  protocol: 'oidc',
-  config: {
-    fields: {providerIdField: 'provider_id'},
-    issuerUrl: 'https://accounts.google.com',
-    clientId: 'client-id',
-    clientSecret: 'client-secret',
-  },
-};
-
-const samlProvider = {
-  type: 'sso',
-  name: 'corp',
-  protocol: 'saml',
-  config: {
-    fields: {providerIdField: 'provider_id'},
-    entryPoint: 'https://idp.example.com/saml',
-    issuer: 'ross',
-    cert: 'certificate',
-  },
-};
 
 const expectInvalid = (config: unknown, expected: string): void => {
   expect(() => validateConfig(config as AppConfig)).toThrow(expected);
@@ -3959,990 +3907,218 @@ const expectInvalid = (config: unknown, expected: string): void => {
 describe('validateInvalidAuthConfig', () => {
   it.each([
     {
-      name: 'invalid value for enabled',
-      patch: {authentication: {enabled: 'true', providers: [upAuthProvider]}},
+      name: 'non-boolean enabled',
+      patch: {authentication: {enabled: 'true'}},
       expected: '/authentication must match exactly one schema in oneOf',
     },
     {
-      name: 'no providers',
-      patch: {authentication: {enabled: true, providers: []}},
-      expected: '/authentication/providers must NOT have fewer than 1 items',
+      name: 'missing secret when enabled',
+      patch: {
+        authentication: {enabled: true},
+      },
+      expected: "/authentication must have required property 'secret'",
     },
     {
-      name: 'unknown provider type',
+      name: 'no auth method enabled',
       patch: {
+        integrations: {},
         authentication: {
-          ...authBase().authentication,
-          providers: [{type: 'invalid', config: {key: 'xxx'}}],
+          enabled: true,
+          secret: 'this-is-a-long-enough-secret-key!!',
         },
       },
-      expected: '/authentication/providers/0 must match exactly one schema',
+      expected:
+        '/authentication/providers: at least one authentication method must be enabled',
     },
     {
-      name: 'up-auth without fields',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [{type: 'up-auth', config: {}}],
-        },
-      },
-      expected: '/authentication/providers/0 must match exactly one schema',
-    },
-    {
-      name: 'sso without a valid name',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [{...oidcProvider, name: 'Google SSO'}],
-        },
-      },
-      expected: '/authentication/providers/0/name must match pattern',
-    },
-    {
-      name: 'missing jwtSecret for an identity provider',
+      name: 'unknown provider key (e.g. emailPassword typo)',
       patch: {
         authentication: {
           enabled: true,
-          userModel: authBase().authentication.userModel,
-          providers: [upAuthProvider],
-        },
-      },
-      expected: '/authentication/jwtSecret: jwtSecret is required',
-    },
-    {
-      name: 'jwtSecret too short',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          jwtSecret: 'short',
-          providers: [upAuthProvider],
-        },
-      },
-      expected:
-        '/authentication/jwtSecret must NOT have fewer than 32 characters',
-    },
-    {
-      name: 'invalid accessTokenExpiration pattern',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          accessTokenExpiration: 'one day',
-          providers: [upAuthProvider],
-        },
-      },
-      expected: '/authentication/accessTokenExpiration must match pattern',
-    },
-    {
-      name: 'invalid refreshTokenExpiration pattern',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          refreshTokenExpiration: 'seven days',
-          providers: [upAuthProvider],
-        },
-      },
-      expected: '/authentication/refreshTokenExpiration must match pattern',
-    },
-    {
-      name: 'invalid sessionStorage value',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          sessionStorage: 'redis',
-          providers: [upAuthProvider],
-        },
-      },
-      expected:
-        '/authentication/sessionStorage must be equal to one of the allowed values',
-    },
-    {
-      name: 'api-key combined with an identity provider',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [upAuthProvider, {type: 'api-key', config: {key: 'k'}}],
-        },
-      },
-      expected: "'api-key' cannot be combined with identity providers",
-    },
-    {
-      name: 'jwtSecret with api-key only',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [{type: 'api-key', config: {key: 'k'}}],
-        },
-      },
-      expected:
-        "jwtSecret must not be provided when only 'api-key' is configured",
-    },
-    {
-      name: 'duplicate sso provider name',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [oidcProvider, {...samlProvider, name: 'google'}],
-        },
-      },
-      expected: 'duplicate sso provider name',
-    },
-    {
-      name: 'reserved sso provider name',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [{...oidcProvider, name: 'login'}],
-        },
-      },
-      expected: 'is reserved',
-    },
-    {
-      name: 'missing modelName',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          userModel: {idField: 'id', providerField: 'provider'},
-          providers: [upAuthProvider],
-        },
-      },
-      expected: '/authentication/userModel must have required property',
-    },
-    {
-      name: 'unknown user model',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          userModel: {
-            modelName: 'missing',
-            idField: 'id',
-            providerField: 'provider',
+          secret: 'this-is-a-long-enough-secret-key!!',
+          providers: {
+            emailPassword: {enabled: true},
           },
-          providers: [upAuthProvider],
         },
       },
-      expected: '/authentication/userModel/modelName: model does not exist',
+      expected: '/authentication/providers must NOT have additional properties',
     },
     {
-      name: 'providerField does not exist in the model',
+      name: 'short secret',
       patch: {
         authentication: {
           ...authBase().authentication,
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'nope',
+          secret: 'too-short',
+        },
+      },
+      expected: '/authentication/secret must NOT have fewer than 32 characters',
+    },
+    {
+      name: 'non-https baseURL outside localhost',
+      patch: {
+        application: {
+          name: 'Auth Test',
+          baseURL: 'http://auth.example.com',
+        },
+      },
+      expected: '/application/baseURL: must use https',
+    },
+    {
+      name: 'invalid delivery mode',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          delivery: 'header',
+        },
+      },
+      expected:
+        '/authentication/delivery must be equal to one of the allowed values',
+    },
+    {
+      name: 'invalid session expiresIn pattern',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          session: {expiresIn: '7days'},
+        },
+      },
+      expected: '/authentication/session/expiresIn must match pattern',
+    },
+    {
+      name: 'minPasswordLength exceeds maxPasswordLength',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          providers: {
+            emailAndPassword: {
+              minPasswordLength: 20,
+              maxPasswordLength: 10,
+            },
           },
-          providers: [upAuthProvider],
         },
       },
-      expected:
-        '/authentication/userModel/providerField: field does not exist in model',
+      expected: 'minPasswordLength must not exceed maxPasswordLength',
     },
     {
-      name: 'emailField does not exist in the model',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'nope',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      },
-      expected:
-        '/authentication/providers/up-auth/config/fields/emailField: field does not exist in model',
-    },
-    {
-      name: 'missing emailField in up-auth.fields',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      },
-      expected: "must have required property 'emailField'",
-    },
-    {
-      name: 'missing passwordField in up-auth.fields',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      },
-      expected: "must have required property 'passwordField'",
-    },
-    {
-      name: 'missing isVerifiedField in up-auth.fields',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                },
-              },
-            },
-          ],
-        },
-      },
-      expected: "must have required property 'isVerifiedField'",
-    },
-    {
-      name: 'legacy usernameField rejected in up-auth.fields',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  usernameField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      },
-      expected: 'must NOT have additional properties',
-    },
-    {
-      name: 'isVerifiedField without email integration',
+      name: 'missing integrations.email when emailAndPassword is enabled',
       patch: {
         integrations: undefined,
         authentication: {
           ...authBase().authentication,
-          providers: [upAuthProvider],
+          providers: {
+            emailAndPassword: {
+              enabled: true,
+              requireEmailVerification: false,
+            },
+          },
         },
       },
       expected:
-        'integrations.email must be configured when isVerifiedField is set',
+        'integrations.email must be configured when emailAndPassword is enabled',
     },
     {
-      name: 'isVerifiedField is not boolean',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'email',
-                },
-              },
-            },
-          ],
-        },
-      },
-      expected: 'field must be of type boolean',
-    },
-    {
-      name: 'mfaRequired without email integration',
+      name: 'missing integrations.email when mfa is enabled',
       patch: {
         integrations: undefined,
         authentication: {
           ...authBase().authentication,
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-                mfaRequired: true,
-              },
-            },
-          ],
+          providers: {
+            emailAndPassword: {enabled: true, requireEmailVerification: false},
+          },
+          mfa: {enabled: true},
         },
       },
-      expected:
-        'integrations.email must be configured when mfaRequired is true',
+      expected: 'integrations.email must be configured when mfa is enabled',
     },
     {
-      name: 'sso providerIdField does not exist',
+      name: 'no auth method enabled',
       patch: {
         authentication: {
           ...authBase().authentication,
-          providers: [
-            {
-              ...oidcProvider,
-              config: {
-                ...oidcProvider.config,
-                fields: {providerIdField: 'nope'},
-              },
-            },
-          ],
+          providers: {emailAndPassword: {enabled: false}, social: {}},
+          apiKey: {enabled: false},
         },
       },
-      expected: 'fields/providerIdField: field does not exist in model',
+      expected: 'at least one authentication method must be enabled',
     },
     {
-      name: 'sso callbackUrl is not https',
+      name: 'reserved auth model name',
       patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              ...oidcProvider,
-              config: {
-                ...oidcProvider.config,
-                callbackUrl: 'http://evil.example.com/auth/sso/google/callback',
-              },
-            },
-          ],
-        },
-      },
-      expected: 'must use https',
-    },
-    {
-      name: 'sso callbackUrl has the wrong path',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              ...oidcProvider,
-              config: {
-                ...oidcProvider.config,
-                callbackUrl: 'https://api.example.com/wrong',
-              },
-            },
-          ],
-        },
-      },
-      expected: 'must end with /auth/sso/google/callback',
-    },
-    {
-      name: 'failureRedirectUrl without redirectUrl',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              ...oidcProvider,
-              config: {
-                ...oidcProvider.config,
-                failureRedirectUrl: 'https://app.example.com/error',
-              },
-            },
-          ],
-        },
-      },
-      expected: 'redirectUrl is required when failureRedirectUrl is set',
-    },
-    {
-      name: 'up-auth credential columns must be nullable when sso exists',
-      models: {
-        users: {
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'string', nullable: false},
-            password: {type: 'string', nullable: false},
-            provider: {type: 'string'},
-            provider_id: {type: 'string'},
+        data: {
+          models: {
+            ...authBase().data.models,
+            sessions: {fields: {id: {type: 'string', primaryKey: true}}},
           },
         },
       },
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [upAuthProvider, oidcProvider],
-        },
-      },
-      expected: 'field must be nullable because SSO accounts do not set it',
+      expected: '/data/models/sessions: model name "sessions" is reserved',
     },
     {
-      name: 'provider_id column must be nullable when up-auth exists',
-      models: {
-        users: {
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'string', nullable: true},
-            password: {type: 'string', nullable: true},
-            provider: {type: 'string'},
-            provider_id: {type: 'string', nullable: false},
+      name: 'locked core column override on users',
+      patch: {
+        data: {
+          models: {
+            ...authBase().data.models,
+            users: {fields: {email: {type: 'text'}}},
           },
         },
       },
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [upAuthProvider, oidcProvider],
-        },
-      },
-      expected: 'field must be nullable because up-auth accounts do not set it',
-    },
-    {
-      name: 'unmapped non-nullable field without default must be nullable when sso exists',
-      models: {
-        users: {
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'string', nullable: true},
-            password: {type: 'string', nullable: true},
-            provider: {type: 'string'},
-            provider_id: {type: 'string'},
-            tenant_id: {type: 'string', nullable: false},
-          },
-        },
-      },
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [oidcProvider],
-        },
-      },
       expected:
-        "field 'tenant_id' must be nullable or have a default because SSO accounts do not set it",
+        '/data/models/users/fields/email: core auth field "email" cannot be overridden',
     },
-    {
-      name: 'up-auth emailField must be string',
-      models: {
-        users: {
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'integer', unique: true, nullable: false},
-            password: {type: 'string', nullable: false},
-            is_active: {type: 'boolean'},
-            provider: {type: 'string'},
-          },
-        },
-      },
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [upAuthProvider],
-        },
-      },
-      expected:
-        '/authentication/providers/up-auth/config/fields/emailField: field must be of type string',
-    },
-    {
-      name: 'up-auth emailField must be unique when no SSO',
-      models: {
-        users: {
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'string', unique: false, nullable: false},
-            password: {type: 'string', nullable: false},
-            is_active: {type: 'boolean'},
-            provider: {type: 'string'},
-          },
-        },
-      },
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [upAuthProvider],
-        },
-      },
-      expected:
-        '/authentication/providers/up-auth/config/fields/emailField: field must be unique',
-    },
-    {
-      name: 'up-auth emailField must not be nullable when no SSO',
-      models: {
-        users: {
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'string', unique: true, nullable: true},
-            password: {type: 'string', nullable: false},
-            is_active: {type: 'boolean'},
-            provider: {type: 'string'},
-          },
-        },
-      },
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [upAuthProvider],
-        },
-      },
-      expected:
-        '/authentication/providers/up-auth/config/fields/emailField: field must not be nullable when SSO is not configured',
-    },
-    {
-      name: 'reserved _ross_sessions model name',
-      models: {
-        ...upAuthOnlyModels,
-        _ross_sessions: {
-          fields: {
-            id: {type: 'string', primaryKey: true},
-          },
-        },
-      },
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [upAuthProvider],
-        },
-      },
-      expected:
-        '/data/models/_ross_sessions: model name is reserved for internal session storage',
-    },
-    {
-      name: 'sso usernameField does not exist in model',
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              type: 'sso',
-              name: 'google',
-              protocol: 'oidc',
-              config: {
-                fields: {
-                  providerIdField: 'provider_id',
-                  usernameField: 'nonexistent',
-                },
-                issuerUrl: 'https://accounts.google.com',
-                clientId: 'client-id',
-                clientSecret: 'client-secret',
-              },
-            },
-          ],
-        },
-      },
-      expected:
-        '/authentication/providers/google/config/fields/usernameField: field does not exist in model',
-    },
-    {
-      name: 'sso usernameField must be of type string',
-      models: {
-        users: {
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'integer', nullable: true},
-            provider: {type: 'string'},
-            provider_id: {type: 'string'},
-          },
-        },
-      },
-      patch: {
-        authentication: {
-          ...authBase().authentication,
-          providers: [
-            {
-              type: 'sso',
-              name: 'google',
-              protocol: 'oidc',
-              config: {
-                fields: {
-                  providerIdField: 'provider_id',
-                  usernameField: 'email',
-                },
-                issuerUrl: 'https://accounts.google.com',
-                clientId: 'client-id',
-                clientSecret: 'client-secret',
-              },
-            },
-          ],
-        },
-      },
-      expected:
-        '/authentication/providers/google/config/fields/usernameField: field must be of type string',
-    },
-  ])('Scenario: $name . should throw', ({patch, expected, models}) => {
-    const config = {
-      ...authBase(),
-      ...(models ? {data: {models}} : {}),
-      ...patch,
-    };
-
-    expectInvalid(config, expected);
+  ])('rejects $name', ({patch, expected}) => {
+    expectInvalid({...authBase(), ...patch}, expected);
   });
 });
 
 describe('validateValidAuthConfig', () => {
-  it.each([
-    {
-      name: 'valid up-auth auth config',
-      providers: [upAuthProvider],
-      models: upAuthOnlyModels,
-    },
-    {
-      name: 'valid api-key auth config',
-      providers: [{type: 'api-key', config: {key: 'my-key'}}],
-    },
-    {
-      name: 'valid up-auth with accessTokenExpiration, refreshTokenExpiration, and sessionStorage',
-      providers: [upAuthProvider],
-      extra: {
-        accessTokenExpiration: '8h',
-        refreshTokenExpiration: '14d',
-        sessionStorage: 'cache',
-      },
-      models: upAuthOnlyModels,
-    },
-    {
-      name: 'valid up-auth with unique index instead of unique: true',
-      providers: [upAuthProvider],
-      models: {
-        users: {
-          fields: {
-            id: {type: 'integer', primaryKey: true},
-            email: {type: 'string', unique: false, nullable: false},
-            password: {type: 'string', nullable: false},
-            is_active: {type: 'boolean'},
-            provider: {type: 'string'},
-          },
-          indexes: {
-            non_unique_idx: {
-              fields: ['email'],
-              unique: false,
-            },
-            composite_idx: {
-              fields: ['email', 'provider'],
-              unique: true,
-            },
-            email_idx: {
-              fields: ['email'],
-              unique: true,
-            },
-          },
-        },
-      },
-    },
-    {
-      name: 'valid up-auth + oidc + saml',
-      providers: [upAuthProvider, oidcProvider, samlProvider],
-    },
-    {
-      name: 'valid sso only',
-      providers: [oidcProvider],
-    },
-    {
-      name: 'valid sso with usernameField',
-      providers: [
-        {
-          type: 'sso',
-          name: 'google',
-          protocol: 'oidc',
-          config: {
-            fields: {providerIdField: 'provider_id', usernameField: 'email'},
-            issuerUrl: 'https://accounts.google.com',
-            clientId: 'client-id',
-            clientSecret: 'client-secret',
-          },
-        },
-      ],
-    },
-  ])('Scenario: $name . should return', ({providers, extra, models}) => {
+  it('accepts valid better-auth config with localhost http baseURL', () => {
     const config = {
       ...authBase(),
-      data: {models: models ?? authModels},
-      authentication: {
-        ...authBase().authentication,
-        ...(extra ?? {}),
-        providers,
-      },
-    };
-
-    if (providers[0].type === 'api-key') {
-      delete (config.authentication as {jwtSecret?: string}).jwtSecret;
-      delete (config.authentication as {userModel?: unknown}).userModel;
-    }
-
-    expect(validateConfig(config as unknown as AppConfig)).toEqual(
-      config as unknown as AppConfig,
-    );
-  });
-});
-
-describe('validateAuthConstraints directly (bypass AJV)', () => {
-  it('flags an empty provider list', () => {
-    const config = {
-      ...authBase(),
-      authentication: {
-        ...authBase().authentication,
-        providers: [],
-      },
-    };
-
-    const errors = validateAuthConstraints(config as unknown as AppConfig);
-
-    expect(errors).toContain(
-      '/authentication/providers: at least one provider is required when authentication is enabled',
-    );
-  });
-
-  it('flags a non-string providerField', () => {
-    const config = {
-      ...authBase(),
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {type: 'integer'},
-              provider: {type: 'integer'},
-            },
-          },
-        },
+      application: {
+        name: 'Auth Test',
+        baseURL: 'http://localhost:3000',
       },
       authentication: {
         ...authBase().authentication,
-        providers: [upAuthProvider],
+        trustedOrigins: ['http://127.0.0.1:5173'],
+        delivery: 'both',
+        apiKey: {enabled: true},
+        mfa: {enabled: true},
       },
     };
-
-    const errors = validateAuthConstraints(config as unknown as AppConfig);
-
-    expect(errors).toContain(
-      '/authentication/userModel/providerField: field must be of type string',
-    );
+    expect(() => validateConfig(config as unknown as AppConfig)).not.toThrow();
   });
 
-  it('flags duplicate up-auth and api-key providers', () => {
-    const duplicateUp = {
-      ...authBase(),
-      authentication: {
-        ...authBase().authentication,
-        providers: [upAuthProvider, upAuthProvider],
-      },
-    };
-
-    expect(
-      validateAuthConstraints(duplicateUp as unknown as AppConfig),
-    ).toContain(
-      '/authentication/providers: at most one up-auth provider may be configured',
-    );
-
-    const duplicateKey = {
-      ...authBase(),
-      authentication: {
-        ...authBase().authentication,
-        providers: [
-          {type: 'api-key', config: {key: 'a'}},
-          {type: 'api-key', config: {key: 'b'}},
-        ],
-      },
-    };
-
-    expect(
-      validateAuthConstraints(duplicateKey as unknown as AppConfig),
-    ).toContain(
-      '/authentication/providers: at most one api-key provider may be configured',
-    );
-  });
-
-  it('requires a userModel for identity providers', () => {
+  it('allows empty data.models when authentication is enabled', () => {
     const config = {
       ...authBase(),
-      authentication: {
-        enabled: true,
-        jwtSecret: 'a-very-long-secret-used-for-testing-purposes',
-        providers: [upAuthProvider],
-      },
+      data: {models: {}},
     };
-
-    expect(validateAuthConstraints(config as unknown as AppConfig)).toContain(
-      '/authentication/userModel: userModel is required when up-auth or sso providers are configured',
-    );
+    expect(() => validateConfig(config as unknown as AppConfig)).not.toThrow();
   });
 
-  it('rejects a nullable providerField when SSO is configured', () => {
+  it('rejects empty data.models when authentication is disabled', () => {
     const config = {
-      ...authBase(),
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {type: 'integer'},
-              provider: {type: 'string', nullable: true},
-              provider_id: {type: 'string'},
-            },
-          },
-        },
-      },
-      authentication: {
-        ...authBase().authentication,
-        providers: [oidcProvider],
-      },
-    };
-
-    expect(validateAuthConstraints(config as unknown as AppConfig)).toContain(
-      '/authentication/userModel/providerField: field must not be nullable',
-    );
-  });
-
-  it('validates SSO identity fields and attribute mappings', () => {
-    const config = {
-      ...authBase(),
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {type: 'integer'},
-              provider: {type: 'string'},
-              provider_id: {type: 'integer'},
-              display_name: {type: 'string'},
-            },
-          },
-        },
-      },
-      authentication: {
-        ...authBase().authentication,
-        providers: [
-          {
-            ...oidcProvider,
-            config: {
-              ...oidcProvider.config,
-              fields: {providerIdField: 'provider_id'},
-              attributeMapping: {name: 'display_name', missing: 'nope'},
-            },
-          },
-        ],
-      },
-    };
-
-    const errors = validateAuthConstraints(config as unknown as AppConfig);
-
-    expect(errors).toContain(
-      '/authentication/providers/google/config/fields/providerIdField: field must be of type string',
-    );
-    expect(errors).toContain(
-      '/authentication/providers/google/config/attributeMapping/missing: field does not exist in model',
-    );
-  });
-
-  it('flags a callbackUrl that is not an absolute URL', () => {
-    const config = {
-      ...authBase(),
-      authentication: {
-        ...authBase().authentication,
-        providers: [
-          {
-            ...oidcProvider,
-            config: {...oidcProvider.config, callbackUrl: 'relative/path'},
-          },
-        ],
-      },
-    };
-
-    expect(validateAuthConstraints(config as unknown as AppConfig)).toContain(
-      '/authentication/providers/google/config/callbackUrl: must be an absolute URL',
-    );
-  });
-
-  it('treats a missing providers array as empty', () => {
-    const config = {
-      ...authBase(),
-      authentication: {
-        enabled: true,
-        jwtSecret: 'a-very-long-secret-used-for-testing-purposes',
-        userModel: authBase().authentication.userModel,
-      },
-    };
-
-    expect(validateAuthConstraints(config as unknown as AppConfig)).toContain(
-      '/authentication/providers: at least one provider is required when authentication is enabled',
-    );
-  });
-
-  it('skips nullability checks for missing credential columns', () => {
-    const config = {
-      ...authBase(),
-      authentication: {
-        ...authBase().authentication,
-        providers: [
-          {
-            type: 'up-auth',
-            config: {
-              fields: {
-                emailField: 'nope',
-                passwordField: 'password',
-                isVerifiedField: 'is_active',
-              },
-            },
-          },
-          oidcProvider,
-        ],
-      },
-    };
-
-    const errors = validateAuthConstraints(config as unknown as AppConfig);
-
-    expect(errors).toContain(
-      '/authentication/providers/up-auth/config/fields/emailField: field does not exist in model',
-    );
-    expect(errors.join('\n')).not.toContain('must be nullable');
-  });
-
-  it('accepts a disabled configuration', () => {
-    const errors = validateAuthConstraints({
       ...authBase(),
       authentication: {enabled: false},
-    } as unknown as AppConfig);
-
-    expect(errors).toEqual([]);
+      data: {models: {}},
+    };
+    expect(() => validateConfig(config as unknown as AppConfig)).toThrow(
+      '/data/models: must have at least one model',
+    );
   });
 });
 
 describe('validateValidAuthorizationConfig', () => {
-  it.each([
-    {
-      name: 'valid authorization config',
-      patch: {authorization: true},
-    },
-    {
-      name: 'valid authorization config',
-      patch: {authorization: false},
-    },
-  ])('Scenario: $name . should return', ({patch}) => {
+  it('accepts authorization when authentication is enabled', () => {
     const config = {
-      ...validBaseConfig,
-      authentication: {
-        enabled: true,
-        providers: [{type: 'api-key', config: {key: '1234'}}],
-      },
+      ...authBase(),
       apis: {
-        'model.v1.posts.unknown.getAll': {
-          authorization: patch.authorization,
-        },
+        'model.v1.posts.unknown.getAll': {authorization: true},
       },
     };
-
-    expect(validateConfig(config as unknown as AppConfig)).toEqual(config);
+    expect(() => validateConfig(config as unknown as AppConfig)).not.toThrow();
   });
 });
 
@@ -5577,17 +4753,10 @@ describe('validateResolvedConfigShapes', () => {
       ),
     ) as AppConfig;
 
-    expect(validateConfig(raw)).toBe(raw);
+    const resolved = resolveAndValidateConfig(raw, 'dev');
 
-    const resolved = resolveConfig(raw, {mode: 'dev'});
-
-    if (!resolved.authentication.enabled) {
-      throw new Error('example config should enable authentication');
-    }
-
-    expect(
-      getProviderCapabilities(resolved.authentication.providers[0]),
-    ).toContain('password');
+    expect(resolved.authentication.enabled).toBe(true);
+    expect(resolved.data.models.users).toBeDefined();
   });
 
   it('allows PostgreSQL dollar-quotes and full-text search operators in customEndpoints SQL', () => {
@@ -5615,7 +4784,7 @@ describe('validateResolvedConfigShapes', () => {
   it('validates a resolved minimal configuration', () => {
     const resolved = resolveConfig(
       {
-        application: {name: 'Minimal App'},
+        application: {name: 'Minimal App', baseURL: 'http://localhost:3000'},
         data: {models: getDefaultModelConfig()},
       },
       {mode: 'dev'},
@@ -5624,5 +4793,161 @@ describe('validateResolvedConfigShapes', () => {
     expect(() =>
       validateConfig(resolved as unknown as AppConfig),
     ).not.toThrow();
+  });
+
+  it('validateAuthConstraints rejects missing secret, missing baseURL, and invalid baseURL', () => {
+    const errors = validateAuthConstraints({
+      ...rawBaseConfig,
+      application: {
+        ...rawBaseConfig.application,
+        baseURL: '',
+      },
+      authentication: {
+        enabled: true,
+        secret: '',
+        providers: {emailAndPassword: {enabled: true}},
+      },
+    } as unknown as AppConfig);
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('/authentication/secret'),
+        expect.stringContaining('/application/baseURL'),
+      ]),
+    );
+
+    const urlErrors = validateAuthConstraints({
+      ...rawBaseConfig,
+      application: {
+        ...rawBaseConfig.application,
+        baseURL: 'not-a-valid-url',
+      },
+      authentication: {
+        enabled: true,
+        secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+        trustedOrigins: [''],
+        providers: {emailAndPassword: {enabled: true}},
+      },
+    } as unknown as AppConfig);
+    expect(urlErrors).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('must be an absolute URL'),
+      ]),
+    );
+  });
+
+  it('rejects enabling internal auth model APIs or protected user field edit APIs', () => {
+    expect(() =>
+      resolveAndValidateConfig(
+        {
+          ...rawBaseConfig,
+          data: {models: {}},
+          authentication: {
+            enabled: true,
+            secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+            providers: {emailAndPassword: {enabled: true}},
+          },
+          apis: {
+            'model.v1.sessions.unknown.getAll': {enabled: true},
+            'model.v1.users.emailVerified.edit': {enabled: true},
+          },
+        },
+        'dev',
+      ),
+    ).toThrow(
+      /internal auth model "sessions"|protected auth field "emailVerified"/,
+    );
+  });
+  it('resolves injected users roleField when rbac has empty roles and no defaultRole', () => {
+    const resolved = resolveConfig(
+      {
+        ...rawBaseConfig,
+        data: {models: {}},
+        authentication: {
+          enabled: true,
+          secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+          providers: {emailAndPassword: {enabled: true}},
+        },
+        rbac: {
+          enabled: true,
+          roleField: 'role',
+          roles: {},
+        } as unknown as AppConfig['rbac'],
+      },
+      {mode: 'dev'},
+    );
+    expect(resolved.data.models.users.fields.role.type).toBe('string');
+
+    const withAllPlugins = resolveConfig(
+      {
+        ...rawBaseConfig,
+        data: {
+          models: {
+            users: {
+              disableModelAPIs: false,
+              validation: {type: 'object', properties: {}},
+              fields: {
+                role: {type: 'string', nullable: false},
+              },
+            },
+          },
+        },
+        authentication: {
+          enabled: true,
+          secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+          apiKey: {enabled: true},
+          mfa: {enabled: true},
+          providers: {emailAndPassword: {enabled: true}},
+        },
+        rbac: {
+          enabled: true,
+          roleField: 'role',
+          defaultRole: 'viewer',
+          roles: {viewer: {}},
+        },
+      },
+      {mode: 'dev'},
+    );
+    expect(withAllPlugins.data.models.apikeys).toBeDefined();
+    expect(withAllPlugins.data.models.twoFactors).toBeDefined();
+    expect(
+      withAllPlugins.data.models.users.fields.twoFactorEnabled,
+    ).toBeDefined();
+
+    const withMissingRbacRoles = resolveConfig(
+      {
+        ...rawBaseConfig,
+        data: {models: {}},
+        authentication: {
+          enabled: true,
+          secret: 'a-super-secret-key-that-is-at-least-32-chars-long',
+          trustedOrigins: ['https://app.example.com'],
+          delivery: 'bearer',
+          session: {
+            expiresIn: '1d',
+            updateAge: '1h',
+            storeInDatabase: false,
+            cookie: {secure: true, httpOnly: false, sameSite: 'strict'},
+          },
+          providers: {
+            emailAndPassword: {
+              enabled: true,
+              requireEmailVerification: true,
+              minPasswordLength: 10,
+              maxPasswordLength: 64,
+              otpExpiresIn: '10m',
+            },
+          },
+          rateLimit: {enabled: true, window: 30, max: 50},
+        },
+        rbac: {
+          enabled: true,
+          roleField: 'role',
+        } as unknown as AppConfig['rbac'],
+      },
+      {mode: 'dev'},
+    );
+    expect(withMissingRbacRoles.data.models.users.fields.role.type).toBe(
+      'string',
+    );
   });
 });

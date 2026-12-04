@@ -1,3 +1,8 @@
+import {
+  AUTH_USER_MODEL,
+  INTERNAL_AUTH_MODELS,
+} from '@/lib/auth/better-auth/models';
+import {AUTH_OPERATION_MAP} from '@/lib/config/auth-operations';
 import {buildApiIdentifier, parseApiIdentifier} from '@/lib/config/identifier';
 import {deriveApiTags} from '@/lib/config/tags';
 import {expandWildcards} from '@/lib/rbac';
@@ -36,28 +41,14 @@ export interface ApiRouteTarget {
   policy: ResolvedApiPolicy;
 }
 
-function getAuthModel(config: ResolvedAppConfig): string | null {
-  const {authentication} = config;
-
-  if (!authentication.enabled) {
-    return null;
-  }
-
-  const hasIdentityProvider = authentication.providers.some(
-    provider => provider.type !== 'api-key',
-  );
-
-  return hasIdentityProvider
-    ? (authentication.userModel?.modelName ?? null)
-    : null;
-}
-
 /**
  * Resolve the effective policy for one API identifier.
  *
  * Rules:
- *   - explicit `enabled` wins; otherwise CRUD APIs of the auth user model are
- *     off; otherwise on
+ *   - internal Better Auth tables (`session`, `account`, `verification`,
+ *     `apikey`, `twoFactor`) are always disabled regardless of overrides
+ *   - otherwise explicit `enabled` wins; otherwise `disableModelAPIs` on the
+ *     model turns `model` / `aggregate` routes off; otherwise on
  *   - `authorization` explicit wins, else the global auth flag
  *   - `bypassSecret` explicit or `false`
  *   - `webhooks` / `serverSideParams` configured or `[]`
@@ -84,11 +75,19 @@ export function resolveApiPolicy(
   const override = config.apis[identifier];
   const baseOverride = config.apis[baseIdentifier];
 
-  const authModelDefaultOff =
-    parsed?.module === 'model' && parsed.model === getAuthModel(config);
+  const isModelScoped =
+    parsed?.module === 'model' || parsed?.module === 'aggregate';
+  const isHardBlockedInternalModel =
+    Boolean(config.authentication.enabled) &&
+    isModelScoped &&
+    INTERNAL_AUTH_MODELS.has(parsed.model);
+  const isModelApiDisabled =
+    isModelScoped &&
+    Boolean(config.data.models[parsed.model]?.disableModelAPIs);
 
-  const enabled =
-    override?.enabled ?? baseOverride?.enabled ?? !authModelDefaultOff;
+  const enabled = isHardBlockedInternalModel
+    ? false
+    : (override?.enabled ?? baseOverride?.enabled ?? !isModelApiDisabled);
 
   const rawRoles = override?.roles ?? baseOverride?.roles;
   let roles: Set<string> | undefined;
@@ -98,13 +97,21 @@ export function resolveApiPolicy(
     roles = expandWildcards(rawRoles, declaredRoles);
   }
 
+  const defaultAuthorization =
+    parsed?.module === 'auth'
+      ? Boolean(
+          config.authentication.enabled &&
+          AUTH_OPERATION_MAP[parsed.operation]?.requireAuth,
+        )
+      : config.authentication.enabled;
+
   return {
     enabled,
     tags: override?.tags ?? baseOverride?.tags ?? deriveApiTags(identifier),
     authorization:
       override?.authorization ??
       baseOverride?.authorization ??
-      config.authentication.enabled,
+      defaultAuthorization,
     bypassSecret: override?.bypassSecret ?? baseOverride?.bypassSecret ?? false,
     webhooks: override?.webhooks ?? [],
     serverSideParams: override?.serverSideParams ?? [],
@@ -157,4 +164,23 @@ export function getApiRouteTargets(
   }
 
   return targets;
+}
+
+/**
+ * Resolve the API identifier and effective policy for an auth route operation.
+ */
+export function resolveAuthRouteTarget(
+  config: ResolvedAppConfig,
+  operation: string,
+): {identifier: string; policy: ResolvedApiPolicy} {
+  const defaultVariant = config.application.dangerouslyOverrideDefaultVariant;
+  const identifier = buildApiIdentifier(
+    'auth',
+    defaultVariant,
+    AUTH_USER_MODEL,
+    'unknown',
+    operation,
+  );
+  const policy = resolveApiPolicy(config, identifier);
+  return {identifier, policy};
 }

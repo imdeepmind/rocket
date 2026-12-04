@@ -1,75 +1,99 @@
 import cookie from '@fastify/cookie';
-import formbody from '@fastify/formbody';
-import fastifyJwt from '@fastify/jwt';
-import {FastifyInstance, FastifyRequest} from 'fastify';
+import {fromNodeHeaders} from 'better-auth/node';
+import {FastifyInstance} from 'fastify';
 import fp from 'fastify-plugin';
+
+import {createAuth} from '@/lib/auth/better-auth';
+import {extractRolePayload} from '@/lib/rbac';
 
 export default fp(
   async (fastify: FastifyInstance) => {
     const {authentication} = fastify.appConfig;
 
-    // Required by the SSO flow: the correlation payload travels in a
-    // `__Host-` cookie, never in the URL.
     await fastify.register(cookie);
+    fastify.decorateRequest('user', undefined);
 
     if (!authentication.enabled) {
-      // Auth is disabled: no JWT is registered and `authenticate` always
-      // rejects. The plugin itself is always registered so the decorated
-      // request method exists regardless of configuration.
       fastify.decorateRequest('authenticate', async () => {
         throw new Error('Authentication is not enabled');
       });
       return;
     }
 
-    const apiKey = authentication.providers.find(
-      provider => provider.type === 'api-key',
-    );
+    if (fastify.db) {
+      fastify.decorate('auth', createAuth(fastify));
+    }
 
-    if (apiKey?.type === 'api-key') {
-      const {key} = apiKey.config;
+    fastify.decorateRequest('authenticate', async function authenticate() {
+      if (!fastify.auth) {
+        throw new Error('Authentication is not configured');
+      }
 
-      fastify.decorateRequest(
-        'authenticate',
-        async function (this: FastifyRequest) {
-          const provided = this.headers['x-api-key'];
+      const session = await fastify.auth.api.getSession({
+        headers: fromNodeHeaders(this.headers),
+      });
 
-          if (!provided || provided !== key) {
-            throw new Error('Invalid or missing API key');
+      if (session?.user) {
+        const rolePayload = extractRolePayload(
+          session.user as Record<string, unknown>,
+          fastify.appConfig.rbac,
+        );
+
+        this.user = {
+          ...session.user,
+          ...rolePayload,
+          id: session.user.id,
+          email: session.user.email ?? null,
+        };
+        return;
+      }
+
+      const allowBearer =
+        !authentication.delivery ||
+        authentication.delivery === 'bearer' ||
+        authentication.delivery === 'both';
+      const authHeader = this.headers.authorization;
+      const bearerToken =
+        typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+          ? authHeader.slice(7).trim()
+          : '';
+
+      if (authentication.jwt?.enabled && allowBearer && bearerToken) {
+        const verifyFn = (
+          fastify.auth.api as unknown as {
+            verifyJWT?: (opts: {
+              body: {token: string};
+            }) => Promise<{payload: Record<string, unknown> | null}>;
           }
-        },
-      );
-      return;
-    }
-
-    const {jwtSecret} = authentication;
-
-    if (jwtSecret) {
-      await fastify.register(fastifyJwt, {secret: jwtSecret});
-    }
-
-    fastify.decorateRequest(
-      'authenticate',
-      async function (this: FastifyRequest) {
-        /* c8 ignore start - jwtVerify is always present when jwtSecret is set */
-        if (typeof this.jwtVerify !== 'function') {
-          throw new Error('Authentication is not enabled');
+        ).verifyJWT;
+        if (verifyFn) {
+          try {
+            const verified = await verifyFn({body: {token: bearerToken}});
+            if (verified?.payload?.sub) {
+              const payload = verified.payload;
+              const rolePayload = extractRolePayload(
+                payload,
+                fastify.appConfig.rbac,
+              );
+              this.user = {
+                ...payload,
+                ...rolePayload,
+                id: String(payload.sub),
+                email: typeof payload.email === 'string' ? payload.email : null,
+              };
+              return;
+            }
+          } catch {
+            // Fall through to 401 below
+          }
         }
-        /* c8 ignore stop */
+      }
 
-        await this.jwtVerify();
-      },
-    );
-
-    // The SAML ACS is an `application/x-www-form-urlencoded` POST from the
-    // identity provider.
-    const hasSaml = authentication.providers.some(
-      provider => provider.type === 'sso' && provider.protocol === 'saml',
-    );
-
-    if (hasSaml) {
-      await fastify.register(formbody);
-    }
+      throw Object.assign(
+        new Error('Invalid or expired authentication token'),
+        {statusCode: 401},
+      );
+    });
   },
   {
     name: 'auth-plugin',

@@ -80,6 +80,14 @@ function mapModelTypeToJsonSchema(type: string): string {
 function validateFieldConstraints(config: AppConfig): string[] {
   const errors: string[] = [];
 
+  if (
+    Object.keys(config.data.models).length === 0 &&
+    !config.authentication?.enabled
+  ) {
+    errors.push('/data/models: must have at least one model');
+    return errors;
+  }
+
   Object.entries(config.data.models).forEach(([modelName, model]) => {
     Object.entries(model.fields).forEach(([fieldName, field]) => {
       const path = `/data/models/${modelName}/fields/${fieldName}`;

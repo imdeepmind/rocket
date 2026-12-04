@@ -1,6 +1,7 @@
 {
     "application": {
         "name": "Rocket OSS",
+        "baseURL": "http://localhost:3000",
         "logLevel": "debug",
         "dangerouslyOverrideDefaultVariant": "test",
         "rateLimit": {
@@ -61,29 +62,20 @@
     },
     "authentication": {
         "enabled": true,
-        "jwtSecret": "your-super-secret-key-must-be-long-enough",
-        "userModel": {
-            "modelName": "users",
-            "idField": "id",
-            "providerField": "provider"
-        },
-        "providers": [
-            {
-                "type": "up-auth",
-                "config": {
-                    "fields": {
-                        "emailField": "email",
-                        "passwordField": "password",
-                        "isVerifiedField": "isActive"
-                    },
-                    "mfaRequired": true
-                }
+        "secret": "your-super-secret-key-must-be-long-enough",
+        "delivery": "cookie",
+        "providers": {
+            "emailAndPassword": {
+                "enabled": true,
+                "requireEmailVerification": false
             }
-        ]
+        },
+        "mfa": {
+            "enabled": true
+        }
     },
     "rbac": {
         "enabled": true,
-        "modelName": "users",
         "roleField": "role",
         "defaultRole": "viewer",
         "roles": {
@@ -120,44 +112,8 @@
     "data": {
         "models": {
             "users": {
-                "timestamps": true,
+                "disableModelAPIs": false,
                 "fields": {
-                    "id": {
-                        "type": "integer",
-                        "primaryKey": true,
-                        "autoIncrement": true,
-                        "unique": true,
-                        "nullable": false,
-                        "apis": ["edit", "delete"],
-                        "query": ["gte"],
-                        "aggregations": ["count", "avg", "max", "min", "sum"]
-                    },
-                    "email": {
-                        "type": "string",
-                        "unique": true,
-                        "nullable": false,
-                        "apis": ["search", "index"],
-                        "query": ["eq", "sort"],
-                        "aggregations": ["count"]
-                    },
-                    "password": {
-                      "type": "string",
-                      "unique": false,
-                      "nullable": false,
-                      "secret": true
-                    },
-                    "provider": {
-                        "type": "string",
-                        "nullable": false,
-                        "default": "up-auth",
-                        "query": ["eq"]
-                    },
-                    "name": {
-                        "type": "string",
-                        "nullable": true,
-                        "apis": ["search", "index"],
-                        "query": ["sort"]
-                    },
                     "isActive": {
                         "type": "boolean",
                         "default": true,
@@ -179,12 +135,8 @@
                     }
                 },
                 "indexes": {
-                    "email_unique": {
-                        "fields": ["email"],
-                        "unique": true
-                    },
-                    "name_active": {
-                        "fields": ["name", "isActive"],
+                    "active_idx": {
+                        "fields": ["isActive"],
                         "unique": false
                     }
                 }
@@ -196,7 +148,7 @@
                     "properties": {
                         "title": { "type": "string", "minLength": 5 },
                         "body": { "type": "string" },
-                        "userId": { "type": "integer", "minimum": 1 }
+                        "userId": { "type": "string" }
                     }
                 },
                 "fields": {
@@ -219,7 +171,7 @@
                         "nullable": true
                     },
                     "userId": {
-                        "type": "integer",
+                        "type": "string",
                         "nullable": false,
                         "query": ["eq", "in"],
                         "aggregations": ["count"]
@@ -372,12 +324,12 @@
         }
     },
     "apiVariants": {
-        "aggregate.test.users.id.getAggregation": {
+        "aggregate.test.posts.userId.getAggregation": {
             "variants": ["admin"]
         }
     },
     "apis": {
-        "aggregate.admin.users.id.getAggregation": {
+        "aggregate.admin.posts.userId.getAggregation": {
             "webhooks": [
                 {
                     "url": "https://example.com",
@@ -420,7 +372,7 @@
         "model.test.users.id.index": {
             "authorization": true,
             "roles": ["*"],
-            "supportedQueries": ["eq", "sort"]
+            "supportedQueries": ["eq"]
         },
         "custom.test.all.unknown.updatePostTitle": {
             "authorization": true,
@@ -435,7 +387,7 @@
         "custom.test.all.unknown.echoData": {
             "authorization": false
         },
-        "aggregate.test.users.email.getAggregation": {
+        "aggregate.test.posts.decimalNumber.getAggregation": {
             "supportedAggregations": ["count"]
         }
     }
