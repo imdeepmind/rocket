@@ -1,7 +1,7 @@
 import {FastifyInstance} from 'fastify';
 
 import {
-  buildAuthRouteSchema,
+  prepareAuthRoute,
   requireSession,
   sendAuthError,
 } from '@/routes/auth/_shared';
@@ -15,41 +15,38 @@ export function registerMeRoute(
   app: FastifyInstance,
   config: ResolvedAppConfig,
 ): void {
-  app.get(
-    '/auth/me',
-    {
-      schema: buildAuthRouteSchema(config, {
-        summary: 'Get the currently authenticated user session',
-        requireAuth: true,
-        responseDataSchema: {
+  const routeOptions = prepareAuthRoute(app, config, 'me', {
+    summary: 'Get the currently authenticated user session',
+    requireAuth: true,
+    responseDataSchema: {
+      type: 'object',
+      properties: {
+        user: {
           type: 'object',
+          additionalProperties: true,
           properties: {
-            user: {
-              type: 'object',
-              additionalProperties: true,
-              properties: {
-                id: {type: 'string'},
-                email: {type: 'string'},
-                name: {type: 'string'},
-                role: {type: 'string'},
-                authType: {type: 'string'},
-              },
-            },
+            id: {type: 'string'},
+            email: {type: 'string'},
+            name: {type: 'string'},
+            role: {type: 'string'},
+            authType: {type: 'string'},
           },
         },
-      }),
+      },
     },
-    async (request, reply) => {
-      try {
-        const user = await requireSession(request);
-        return reply
-          .status(200)
-          .send(
-            app.buildResponse(200, 'Session retrieved successfully', {user}),
-          );
-      } catch (err) {
-        return sendAuthError(app, reply, err);
-      }
-    },
-  );
+  });
+  if (!routeOptions) {
+    return;
+  }
+
+  app.get('/auth/me', routeOptions, async (request, reply) => {
+    try {
+      const user = await requireSession(request);
+      return reply
+        .status(200)
+        .send(app.buildResponse(200, 'Session retrieved successfully', {user}));
+    } catch (err) {
+      return sendAuthError(app, reply, err);
+    }
+  });
 }

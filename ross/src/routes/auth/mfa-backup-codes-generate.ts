@@ -2,7 +2,7 @@ import {FastifyInstance} from 'fastify';
 
 import {
   applyAuthHeaders,
-  buildAuthRouteSchema,
+  prepareAuthRoute,
   requireAuthInstance,
   requireSession,
   sendAuthError,
@@ -18,36 +18,39 @@ export function registerMfaBackupCodesGenerateRoute(
   app: FastifyInstance,
   config: ResolvedAppConfig,
 ): void {
+  const routeOptions = prepareAuthRoute(app, config, 'mfaBackupCodesGenerate', {
+    summary: 'Generate a new set of two-factor backup codes',
+    requireAuth: true,
+    body: {
+      type: 'object',
+      required: ['password'],
+      additionalProperties: false,
+      properties: {
+        password: {type: 'string', minLength: 1},
+      },
+    },
+    responseDataSchema: {
+      type: 'object',
+      properties: {
+        status: {type: 'boolean'},
+        backupCodes: {
+          type: 'array',
+          items: {type: 'string'},
+        },
+      },
+    },
+  });
+  if (!routeOptions) {
+    return;
+  }
+
   app.post<{
     Body: {
       password: string;
     };
   }>(
     '/auth/mfa/backup-codes/generate',
-    {
-      schema: buildAuthRouteSchema(config, {
-        summary: 'Generate a new set of two-factor backup codes',
-        requireAuth: true,
-        body: {
-          type: 'object',
-          required: ['password'],
-          additionalProperties: false,
-          properties: {
-            password: {type: 'string', minLength: 1},
-          },
-        },
-        responseDataSchema: {
-          type: 'object',
-          properties: {
-            status: {type: 'boolean'},
-            backupCodes: {
-              type: 'array',
-              items: {type: 'string'},
-            },
-          },
-        },
-      }),
-    },
+    routeOptions,
     async (request, reply) => {
       try {
         await requireSession(request);

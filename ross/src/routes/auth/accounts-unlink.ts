@@ -2,7 +2,7 @@ import {FastifyInstance} from 'fastify';
 
 import {
   applyAuthHeaders,
-  buildAuthRouteSchema,
+  prepareAuthRoute,
   requireAuthInstance,
   requireSession,
   sendAuthError,
@@ -18,50 +18,49 @@ export function registerAccountsUnlinkRoute(
   app: FastifyInstance,
   config: ResolvedAppConfig,
 ): void {
+  const routeOptions = prepareAuthRoute(app, config, 'accountsUnlink', {
+    summary: 'Unlink an account from the authenticated user',
+    requireAuth: true,
+    body: {
+      type: 'object',
+      required: ['accountId'],
+      additionalProperties: false,
+      properties: {
+        accountId: {type: 'string', minLength: 1},
+      },
+    },
+    responseDataSchema: {
+      type: 'object',
+      properties: {
+        status: {type: 'boolean'},
+      },
+    },
+  });
+  if (!routeOptions) {
+    return;
+  }
+
   app.post<{
     Body: {
       accountId: string;
     };
-  }>(
-    '/auth/accounts/unlink',
-    {
-      schema: buildAuthRouteSchema(config, {
-        summary: 'Unlink an account from the authenticated user',
-        requireAuth: true,
-        body: {
-          type: 'object',
-          required: ['accountId'],
-          additionalProperties: false,
-          properties: {
-            accountId: {type: 'string', minLength: 1},
-          },
-        },
-        responseDataSchema: {
-          type: 'object',
-          properties: {
-            status: {type: 'boolean'},
-          },
-        },
-      }),
-    },
-    async (request, reply) => {
-      try {
-        await requireSession(request);
-        const auth = requireAuthInstance(app);
-        const {headers, response} = await auth.api.unlinkAccount({
-          body: request.body,
-          headers: toAuthHeaders(request),
-          returnHeaders: true,
-        });
-        applyAuthHeaders(reply, headers);
-        return reply.status(200).send(
-          app.buildResponse(200, 'Account unlinked successfully', {
-            status: response.status,
-          }),
-        );
-      } catch (err) {
-        return sendAuthError(app, reply, err);
-      }
-    },
-  );
+  }>('/auth/accounts/unlink', routeOptions, async (request, reply) => {
+    try {
+      await requireSession(request);
+      const auth = requireAuthInstance(app);
+      const {headers, response} = await auth.api.unlinkAccount({
+        body: request.body,
+        headers: toAuthHeaders(request),
+        returnHeaders: true,
+      });
+      applyAuthHeaders(reply, headers);
+      return reply.status(200).send(
+        app.buildResponse(200, 'Account unlinked successfully', {
+          status: response.status,
+        }),
+      );
+    } catch (err) {
+      return sendAuthError(app, reply, err);
+    }
+  });
 }

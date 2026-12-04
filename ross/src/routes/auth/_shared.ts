@@ -3,13 +3,17 @@ import {fromNodeHeaders} from 'better-auth/node';
 import {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 
 import {RossAuth} from '@/lib/auth/better-auth';
+import {resolveAuthRouteTarget, ResolvedApiPolicy} from '@/lib/config/api';
 import {
   buildSecurityArray,
   getResponseStructureSchema,
 } from '@/lib/schema/response';
+import {buildPreValidation} from '@/lib/server/prevalidation';
 
 import {ResolvedAppConfig} from '@/interfaces/config';
 import {AuthenticatedUser} from '@/types/fastify';
+
+export {resolveAuthRouteTarget};
 
 export const AUTH_OPENAPI_TAG = 'Authentication';
 
@@ -28,12 +32,51 @@ export const authUserResponseSchema = {
 export interface AuthRouteSchemaOptions {
   summary: string;
   description?: string;
+  tags?: string[];
   body?: Record<string, unknown>;
   querystring?: Record<string, unknown>;
   params?: Record<string, unknown>;
   responseDataSchema?: Record<string, unknown>;
   statusCodes?: number[];
   requireAuth?: boolean;
+  hasRoles?: boolean;
+}
+
+/**
+ * Build a Fastify `preValidation` hook for an auth route enforcing
+ * `policy.authorization` and `policy.roles` (when configured), optionally
+ * followed by a route-specific hook (e.g. defaulting an omitted body to `{}`).
+ */
+export function buildAuthPreValidation(
+  app: FastifyInstance,
+  config: ResolvedAppConfig,
+  policy: ResolvedApiPolicy,
+  afterAuth?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>,
+):
+  | ((
+      request: FastifyRequest,
+      reply: FastifyReply,
+    ) => Promise<void | undefined>)
+  | undefined {
+  const authCheck = policy.authorization
+    ? buildPreValidation(app, config, policy.authorization, policy.roles)
+    : undefined;
+
+  if (!authCheck && !afterAuth) {
+    return undefined;
+  }
+
+  return async (request, reply) => {
+    if (authCheck) {
+      await authCheck(request, reply);
+      if (reply.sent) {
+        return;
+      }
+    }
+    if (afterAuth) {
+      await afterAuth(request, reply);
+    }
+  };
 }
 
 /**
@@ -202,8 +245,12 @@ export function buildAuthRouteSchema(
     response[401] = errorEnvelopeSchema;
   }
 
+  if (options.hasRoles) {
+    response[403] = errorEnvelopeSchema;
+  }
+
   const schema: Record<string, unknown> = {
-    tags: [AUTH_OPENAPI_TAG],
+    tags: options.tags ?? [AUTH_OPENAPI_TAG],
     summary: options.summary,
     security: buildSecurityArray(config, options.requireAuth ?? false),
     response,
@@ -223,4 +270,48 @@ export function buildAuthRouteSchema(
   }
 
   return schema;
+}
+
+/**
+ * Prepare Fastify route options (`config.apiIdentifier`, `preValidation`,
+ * `schema`) for an auth route operation, returning `undefined` when disabled
+ * via `config.apis`.
+ */
+export function prepareAuthRoute(
+  app: FastifyInstance,
+  config: ResolvedAppConfig,
+  operation: string,
+  schemaOptions: AuthRouteSchemaOptions,
+  afterAuth?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>,
+):
+  | {
+      config: {apiIdentifier: string};
+      schema: Record<string, unknown>;
+      preValidation?: (
+        request: FastifyRequest,
+        reply: FastifyReply,
+      ) => Promise<void | undefined>;
+    }
+  | undefined {
+  const {identifier: apiIdentifier, policy} = resolveAuthRouteTarget(
+    config,
+    operation,
+  );
+  if (!policy.enabled) {
+    return undefined;
+  }
+
+  const preValidation = buildAuthPreValidation(app, config, policy, afterAuth);
+  const schema = buildAuthRouteSchema(config, {
+    ...schemaOptions,
+    requireAuth: policy.authorization,
+    tags: config.apis[apiIdentifier]?.tags ?? schemaOptions.tags,
+    hasRoles: Boolean(policy.roles?.size),
+  });
+
+  return {
+    config: {apiIdentifier},
+    ...(preValidation ? {preValidation} : {}),
+    schema,
+  };
 }

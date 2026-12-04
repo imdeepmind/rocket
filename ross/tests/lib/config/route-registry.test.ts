@@ -63,7 +63,7 @@ describe('getGeneratedApiIdentifiers', () => {
     expect(ids.has('model.v1.users.unknown.insert')).toBe(true);
     expect(ids.has('model.v1.users.id.index')).toBe(true);
     expect(ids.has('model.v1.users.email.index')).toBe(true);
-    expect([...ids].some(id => id.startsWith('auth.'))).toBe(false);
+    expect([...ids].some(id => id.startsWith('auth.'))).toBe(true);
   });
 
   test('includes custom endpoint identifiers and variants', () => {
@@ -116,6 +116,32 @@ describe('isGeneratedApiIdentifier', () => {
     );
     expect(
       isGeneratedApiIdentifier(config, 'model.v1.nonexistent.id.index'),
+    ).toBe(false);
+  });
+
+  test('enumerates enabled auth identifiers and omits disabled auth groups', () => {
+    const enabledConfig = resolve({
+      authentication: {
+        ...betterAuthConfig,
+        mfa: {enabled: true},
+        apiKey: {enabled: true},
+      },
+    });
+    const enabledIds = getGeneratedApiIdentifiers(enabledConfig);
+
+    expect(enabledIds.has('auth.v1.users.unknown.me')).toBe(true);
+    expect(enabledIds.has('auth.v1.users.unknown.login')).toBe(true);
+    expect(enabledIds.has('auth.v1.users.unknown.mfaEnable')).toBe(true);
+    expect(enabledIds.has('auth.v1.users.unknown.apiKeysCreate')).toBe(true);
+    expect(enabledIds.has('auth.v1.users.unknown.ssoSignIn')).toBe(false);
+
+    const disabledAuthConfig = resolve({
+      authentication: {enabled: false},
+    });
+    expect(
+      getGeneratedApiIdentifiers(disabledAuthConfig).has(
+        'auth.v1.users.unknown.me',
+      ),
     ).toBe(false);
   });
 });

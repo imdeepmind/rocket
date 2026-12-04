@@ -1,6 +1,10 @@
 import {describe, expect, test} from 'vitest';
 
-import {getApiRouteTargets, resolveApiPolicy} from '@/lib/config/api';
+import {
+  getApiRouteTargets,
+  resolveApiPolicy,
+  resolveAuthRouteTarget,
+} from '@/lib/config/api';
 import {resolveConfig} from '@/lib/config/resolve';
 
 import {
@@ -536,4 +540,25 @@ test('resolveApiPolicy handles internal auth models as hard-blocked', () => {
   expect(
     resolveApiPolicy(config, 'model.v1.verifications.unknown.getAll').enabled,
   ).toBe(false);
+});
+
+test('resolveAuthRouteTarget defaults public auth routes to authorization=false and protected routes to true', () => {
+  const config = resolve({
+    'auth.v1.users.unknown.register': {enabled: false},
+    'auth.v1.users.unknown.me': {tags: ['CustomAuth']},
+  });
+
+  const loginTarget = resolveAuthRouteTarget(config, 'login');
+  expect(loginTarget.identifier).toBe('auth.v1.users.unknown.login');
+  expect(loginTarget.policy.enabled).toBe(true);
+  expect(loginTarget.policy.authorization).toBe(false);
+
+  const registerTarget = resolveAuthRouteTarget(config, 'register');
+  expect(registerTarget.identifier).toBe('auth.v1.users.unknown.register');
+  expect(registerTarget.policy.enabled).toBe(false);
+
+  const meTarget = resolveAuthRouteTarget(config, 'me');
+  expect(meTarget.identifier).toBe('auth.v1.users.unknown.me');
+  expect(meTarget.policy.authorization).toBe(true);
+  expect(meTarget.policy.tags).toEqual(['CustomAuth']);
 });

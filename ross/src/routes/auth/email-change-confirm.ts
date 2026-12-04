@@ -2,7 +2,7 @@ import {FastifyInstance} from 'fastify';
 
 import {
   applyAuthHeaders,
-  buildAuthRouteSchema,
+  prepareAuthRoute,
   requireAuthInstance,
   requireSession,
   sendAuthError,
@@ -18,52 +18,51 @@ export function registerEmailChangeConfirmRoute(
   app: FastifyInstance,
   config: ResolvedAppConfig,
 ): void {
+  const routeOptions = prepareAuthRoute(app, config, 'emailChangeConfirm', {
+    summary: 'Confirm an email change using an OTP code',
+    requireAuth: true,
+    body: {
+      type: 'object',
+      required: ['newEmail', 'otp'],
+      additionalProperties: false,
+      properties: {
+        newEmail: {type: 'string', format: 'email'},
+        otp: {type: 'string', minLength: 1},
+      },
+    },
+    responseDataSchema: {
+      type: 'object',
+      properties: {
+        success: {type: 'boolean'},
+      },
+    },
+  });
+  if (!routeOptions) {
+    return;
+  }
+
   app.post<{
     Body: {
       newEmail: string;
       otp: string;
     };
-  }>(
-    '/auth/email/change/confirm',
-    {
-      schema: buildAuthRouteSchema(config, {
-        summary: 'Confirm an email change using an OTP code',
-        requireAuth: true,
-        body: {
-          type: 'object',
-          required: ['newEmail', 'otp'],
-          additionalProperties: false,
-          properties: {
-            newEmail: {type: 'string', format: 'email'},
-            otp: {type: 'string', minLength: 1},
-          },
-        },
-        responseDataSchema: {
-          type: 'object',
-          properties: {
-            success: {type: 'boolean'},
-          },
-        },
-      }),
-    },
-    async (request, reply) => {
-      try {
-        await requireSession(request);
-        const auth = requireAuthInstance(app);
-        const {headers, response} = await auth.api.changeEmailEmailOTP({
-          body: request.body,
-          headers: toAuthHeaders(request),
-          returnHeaders: true,
-        });
-        applyAuthHeaders(reply, headers);
-        return reply.status(200).send(
-          app.buildResponse(200, 'Email changed successfully', {
-            success: response.success,
-          }),
-        );
-      } catch (err) {
-        return sendAuthError(app, reply, err);
-      }
-    },
-  );
+  }>('/auth/email/change/confirm', routeOptions, async (request, reply) => {
+    try {
+      await requireSession(request);
+      const auth = requireAuthInstance(app);
+      const {headers, response} = await auth.api.changeEmailEmailOTP({
+        body: request.body,
+        headers: toAuthHeaders(request),
+        returnHeaders: true,
+      });
+      applyAuthHeaders(reply, headers);
+      return reply.status(200).send(
+        app.buildResponse(200, 'Email changed successfully', {
+          success: response.success,
+        }),
+      );
+    } catch (err) {
+      return sendAuthError(app, reply, err);
+    }
+  });
 }

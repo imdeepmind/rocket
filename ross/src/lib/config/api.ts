@@ -1,4 +1,8 @@
-import {INTERNAL_AUTH_MODELS} from '@/lib/auth/better-auth/models';
+import {
+  AUTH_USER_MODEL,
+  INTERNAL_AUTH_MODELS,
+} from '@/lib/auth/better-auth/models';
+import {AUTH_OPERATION_MAP} from '@/lib/config/auth-operations';
 import {buildApiIdentifier, parseApiIdentifier} from '@/lib/config/identifier';
 import {deriveApiTags} from '@/lib/config/tags';
 import {expandWildcards} from '@/lib/rbac';
@@ -93,13 +97,21 @@ export function resolveApiPolicy(
     roles = expandWildcards(rawRoles, declaredRoles);
   }
 
+  const defaultAuthorization =
+    parsed?.module === 'auth'
+      ? Boolean(
+          config.authentication.enabled &&
+          AUTH_OPERATION_MAP[parsed.operation]?.requireAuth,
+        )
+      : config.authentication.enabled;
+
   return {
     enabled,
     tags: override?.tags ?? baseOverride?.tags ?? deriveApiTags(identifier),
     authorization:
       override?.authorization ??
       baseOverride?.authorization ??
-      config.authentication.enabled,
+      defaultAuthorization,
     bypassSecret: override?.bypassSecret ?? baseOverride?.bypassSecret ?? false,
     webhooks: override?.webhooks ?? [],
     serverSideParams: override?.serverSideParams ?? [],
@@ -152,4 +164,23 @@ export function getApiRouteTargets(
   }
 
   return targets;
+}
+
+/**
+ * Resolve the API identifier and effective policy for an auth route operation.
+ */
+export function resolveAuthRouteTarget(
+  config: ResolvedAppConfig,
+  operation: string,
+): {identifier: string; policy: ResolvedApiPolicy} {
+  const defaultVariant = config.application.dangerouslyOverrideDefaultVariant;
+  const identifier = buildApiIdentifier(
+    'auth',
+    defaultVariant,
+    AUTH_USER_MODEL,
+    'unknown',
+    operation,
+  );
+  const policy = resolveApiPolicy(config, identifier);
+  return {identifier, policy};
 }

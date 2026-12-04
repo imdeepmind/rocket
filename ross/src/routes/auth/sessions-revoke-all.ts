@@ -2,7 +2,7 @@ import {FastifyInstance} from 'fastify';
 
 import {
   applyAuthHeaders,
-  buildAuthRouteSchema,
+  prepareAuthRoute,
   requireAuthInstance,
   requireSession,
   sendAuthError,
@@ -18,20 +18,23 @@ export function registerSessionsRevokeAllRoute(
   app: FastifyInstance,
   config: ResolvedAppConfig,
 ): void {
+  const routeOptions = prepareAuthRoute(app, config, 'sessionsRevokeAll', {
+    summary: 'Revoke all sessions for the authenticated user',
+    requireAuth: true,
+    responseDataSchema: {
+      type: 'object',
+      properties: {
+        status: {type: 'boolean'},
+      },
+    },
+  });
+  if (!routeOptions) {
+    return;
+  }
+
   app.post(
     '/auth/sessions/revoke-all',
-    {
-      schema: buildAuthRouteSchema(config, {
-        summary: 'Revoke all sessions for the authenticated user',
-        requireAuth: true,
-        responseDataSchema: {
-          type: 'object',
-          properties: {
-            status: {type: 'boolean'},
-          },
-        },
-      }),
-    },
+    routeOptions,
     async (request, reply) => {
       try {
         await requireSession(request);

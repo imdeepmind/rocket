@@ -1,3 +1,5 @@
+import {AUTH_USER_MODEL} from '@/lib/auth/better-auth/models';
+import {getEnabledAuthOperations} from '@/lib/config/auth-operations';
 import {buildApiIdentifier} from '@/lib/config/identifier';
 
 import {AppConfig, ResolvedAppConfig} from '@/interfaces/config';
@@ -73,6 +75,10 @@ export function getGeneratedApiIdentifiers(
 
   for (const name of Object.keys(config.customEndpoints ?? {})) {
     addTargets('custom', 'all', 'unknown', name);
+  }
+
+  for (const def of getEnabledAuthOperations(config)) {
+    addTargets('auth', AUTH_USER_MODEL, 'unknown', def.operation);
   }
 
   return identifiers;
