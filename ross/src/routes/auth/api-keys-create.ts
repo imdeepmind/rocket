@@ -24,7 +24,6 @@ export function registerApiKeysCreateRoute(
       expiresIn?: number | null;
       prefix?: string;
       metadata?: Record<string, unknown>;
-      permissions?: Record<string, string[]>;
     };
   }>(
     '/auth/api-keys',
@@ -42,16 +41,9 @@ export function registerApiKeysCreateRoute(
           additionalProperties: false,
           properties: {
             name: {type: 'string', minLength: 1},
-            expiresIn: {type: ['number', 'null']},
+            expiresIn: {type: 'number', nullable: true},
             prefix: {type: 'string', minLength: 1},
             metadata: {type: 'object', additionalProperties: true},
-            permissions: {
-              type: 'object',
-              additionalProperties: {
-                type: 'array',
-                items: {type: 'string'},
-              },
-            },
           },
         },
         responseDataSchema: {

@@ -27,7 +27,6 @@ export function registerApiKeysUpdateRoute(
       enabled?: boolean;
       expiresIn?: number | null;
       metadata?: Record<string, unknown>;
-      permissions?: Record<string, string[]> | null;
     };
   }>(
     '/auth/api-keys/:id',
@@ -49,15 +48,8 @@ export function registerApiKeysUpdateRoute(
           properties: {
             name: {type: 'string', minLength: 1},
             enabled: {type: 'boolean'},
-            expiresIn: {type: ['number', 'null']},
+            expiresIn: {type: 'number', nullable: true},
             metadata: {type: 'object', additionalProperties: true},
-            permissions: {
-              type: ['object', 'null'],
-              additionalProperties: {
-                type: 'array',
-                items: {type: 'string'},
-              },
-            },
           },
         },
         responseDataSchema: {
