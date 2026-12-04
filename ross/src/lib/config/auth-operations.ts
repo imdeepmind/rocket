@@ -5,6 +5,7 @@ export type AuthRouteGroup =
   | 'emailAndPassword'
   | 'mfa'
   | 'apiKey'
+  | 'jwt'
   | 'social';
 
 export interface AuthOperationDefinition {
@@ -177,6 +178,20 @@ export const AUTH_OPERATIONS: readonly AuthOperationDefinition[] = [
     tag: 'API Keys',
   },
 
+  // JWT & JWKS
+  {
+    operation: 'jwtToken',
+    group: 'jwt',
+    requireAuth: true,
+    tag: 'Auth - JWT',
+  },
+  {
+    operation: 'jwtJwks',
+    group: 'jwt',
+    requireAuth: false,
+    tag: 'Auth - JWT',
+  },
+
   // Social SSO
   {operation: 'ssoSignIn', group: 'social', requireAuth: false, tag: 'SSO'},
   {operation: 'ssoCallback', group: 'social', requireAuth: false, tag: 'SSO'},
@@ -202,6 +217,7 @@ export function getEnabledAuthOperations(
   );
   const hasMfa = Boolean(auth.mfa?.enabled);
   const hasApiKey = Boolean(auth.apiKey?.enabled);
+  const hasJwt = Boolean(auth.jwt?.enabled);
   const hasSocial = Object.keys(auth.providers?.social ?? {}).length > 0;
 
   return AUTH_OPERATIONS.filter(def => {
@@ -214,6 +230,8 @@ export function getEnabledAuthOperations(
         return hasMfa;
       case 'apiKey':
         return hasApiKey;
+      case 'jwt':
+        return hasJwt;
       case 'social':
         return hasSocial;
     }

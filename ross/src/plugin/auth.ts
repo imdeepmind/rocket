@@ -33,24 +33,66 @@ export default fp(
         headers: fromNodeHeaders(this.headers),
       });
 
-      if (!session?.user) {
-        throw Object.assign(
-          new Error('Invalid or expired authentication token'),
-          {statusCode: 401},
+      if (session?.user) {
+        const rolePayload = extractRolePayload(
+          session.user as Record<string, unknown>,
+          fastify.appConfig.rbac,
         );
+
+        this.user = {
+          ...session.user,
+          ...rolePayload,
+          id: session.user.id,
+          email: session.user.email ?? null,
+        };
+        return;
       }
 
-      const rolePayload = extractRolePayload(
-        session.user as Record<string, unknown>,
-        fastify.appConfig.rbac,
-      );
+      const allowBearer =
+        !authentication.delivery ||
+        authentication.delivery === 'bearer' ||
+        authentication.delivery === 'both';
+      const authHeader = this.headers.authorization;
+      const bearerToken =
+        typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+          ? authHeader.slice(7).trim()
+          : '';
 
-      this.user = {
-        ...session.user,
-        ...rolePayload,
-        id: session.user.id,
-        email: session.user.email ?? null,
-      };
+      if (authentication.jwt?.enabled && allowBearer && bearerToken) {
+        const verifyFn = (
+          fastify.auth.api as unknown as {
+            verifyJWT?: (opts: {
+              body: {token: string};
+            }) => Promise<{payload: Record<string, unknown> | null}>;
+          }
+        ).verifyJWT;
+        if (verifyFn) {
+          try {
+            const verified = await verifyFn({body: {token: bearerToken}});
+            if (verified?.payload?.sub) {
+              const payload = verified.payload;
+              const rolePayload = extractRolePayload(
+                payload,
+                fastify.appConfig.rbac,
+              );
+              this.user = {
+                ...payload,
+                ...rolePayload,
+                id: String(payload.sub),
+                email: typeof payload.email === 'string' ? payload.email : null,
+              };
+              return;
+            }
+          } catch {
+            // Fall through to 401 below
+          }
+        }
+      }
+
+      throw Object.assign(
+        new Error('Invalid or expired authentication token'),
+        {statusCode: 401},
+      );
     });
   },
   {

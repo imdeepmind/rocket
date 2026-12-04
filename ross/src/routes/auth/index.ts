@@ -10,6 +10,8 @@ import {registerApiKeysListRoute} from '@/routes/auth/api-keys-list';
 import {registerApiKeysUpdateRoute} from '@/routes/auth/api-keys-update';
 import {registerEmailChangeConfirmRoute} from '@/routes/auth/email-change-confirm';
 import {registerEmailChangeRequestRoute} from '@/routes/auth/email-change-request';
+import {registerJwtJwksRoute} from '@/routes/auth/jwt-jwks';
+import {registerJwtTokenRoute} from '@/routes/auth/jwt-token';
 import {registerLoginRoute} from '@/routes/auth/login';
 import {registerLogoutRoute} from '@/routes/auth/logout';
 import {registerMeRoute} from '@/routes/auth/me';
@@ -92,6 +94,11 @@ export function registerAuthRoutes(
     registerApiKeysGetRoute(app, config);
     registerApiKeysUpdateRoute(app, config);
     registerApiKeysDeleteRoute(app, config);
+  }
+
+  if (config.authentication.jwt?.enabled) {
+    registerJwtTokenRoute(app, config);
+    registerJwtJwksRoute(app, config);
   }
 
   if (Object.keys(config.authentication.providers?.social ?? {}).length > 0) {

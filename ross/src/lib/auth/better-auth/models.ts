@@ -308,9 +308,27 @@ function buildTwoFactorModel(): ResolvedModelConfig {
   };
 }
 
+function buildJwksModel(): ResolvedModelConfig {
+  return {
+    timestamps: false,
+    disableModelAPIs: true,
+    fields: resolveFieldsMap({
+      id: {type: 'string', primaryKey: true, nullable: false},
+      publicKey: {type: 'string', nullable: false},
+      privateKey: {type: 'string', nullable: false, secret: true},
+      createdAt: {type: 'datetime', nullable: false},
+      expiresAt: {type: 'datetime', nullable: true},
+      alg: {type: 'string', nullable: true},
+      crv: {type: 'string', nullable: true},
+    }),
+    indexes: {},
+    relations: {},
+  };
+}
+
 /**
  * Inject Better Auth core and enabled plugin models (`user`, `session`,
- * `account`, `verification`, and optionally `apikey` and `twoFactor`).
+ * `account`, `verification`, and optionally `apikey`, `twoFactor`, and `jwks`).
  */
 export function buildInjectedAuthModels(params: {
   authentication: Extract<ResolvedAuthenticationConfig, {enabled: true}>;
@@ -332,6 +350,10 @@ export function buildInjectedAuthModels(params: {
 
   if (authentication.mfa?.enabled) {
     models.twoFactors = markInjectedAuthModel(buildTwoFactorModel());
+  }
+
+  if (authentication.jwt?.enabled) {
+    models.jwks = markInjectedAuthModel(buildJwksModel());
   }
 
   return models;

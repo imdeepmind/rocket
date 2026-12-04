@@ -788,6 +788,16 @@ const authenticationSchema = {
             issuer: {type: 'string', minLength: 1},
           },
         },
+        jwt: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            enabled: {type: 'boolean'},
+            expirationTime: {type: 'string', pattern: durationPattern},
+            rotationInterval: {type: 'string', pattern: durationPattern},
+            gracePeriod: {type: 'string', pattern: durationPattern},
+          },
+        },
         rateLimit: {
           type: 'object',
           additionalProperties: false,

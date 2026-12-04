@@ -332,6 +332,13 @@ export interface AuthRateLimitConfig {
   max?: number;
 }
 
+export interface JwtAuthConfig {
+  enabled?: boolean;
+  expirationTime?: string;
+  rotationInterval?: string;
+  gracePeriod?: string;
+}
+
 export interface AuthenticationConfigInput {
   enabled?: boolean;
   secret?: string;
@@ -341,6 +348,7 @@ export interface AuthenticationConfigInput {
   providers?: AuthProvidersConfig;
   apiKey?: ApiKeyAuthConfig;
   mfa?: MfaAuthConfig;
+  jwt?: JwtAuthConfig;
   rateLimit?: AuthRateLimitConfig;
 }
 

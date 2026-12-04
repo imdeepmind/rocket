@@ -3,6 +3,7 @@ import {betterAuth, BetterAuthOptions} from 'better-auth';
 import {drizzleAdapter} from 'better-auth/adapters/drizzle';
 import {bearer} from 'better-auth/plugins/bearer';
 import {emailOTP} from 'better-auth/plugins/email-otp';
+import {jwt} from 'better-auth/plugins/jwt';
 import {twoFactor} from 'better-auth/plugins/two-factor';
 import {FastifyInstance} from 'fastify';
 
@@ -81,6 +82,8 @@ export function createAuth(fastify: FastifyInstance) {
   const apiKeyConfig = authentication.enabled
     ? authentication.apiKey
     : undefined;
+  const jwtConfig = authentication.enabled ? authentication.jwt : undefined;
+  const normalizedBaseURL = baseURL.replace(/\/+$/, '');
   const appName = fastify.appConfig.application.name;
 
   const plugins = [
@@ -152,9 +155,47 @@ export function createAuth(fastify: FastifyInstance) {
           }),
         ]
       : []),
+    ...(jwtConfig?.enabled
+      ? [
+          jwt({
+            jwt: {
+              issuer: normalizedBaseURL,
+              audience: normalizedBaseURL,
+              ...(jwtConfig.expirationTime
+                ? {expirationTime: jwtConfig.expirationTime}
+                : {}),
+            },
+            ...(jwtConfig.rotationInterval || jwtConfig.gracePeriod
+              ? {
+                  jwks: {
+                    ...(jwtConfig.rotationInterval
+                      ? {
+                          rotationInterval: Math.max(
+                            1,
+                            Math.floor(
+                              parseDuration(jwtConfig.rotationInterval) / 1000,
+                            ),
+                          ),
+                        }
+                      : {}),
+                    ...(jwtConfig.gracePeriod
+                      ? {
+                          gracePeriod: Math.max(
+                            1,
+                            Math.floor(
+                              parseDuration(jwtConfig.gracePeriod) / 1000,
+                            ),
+                          ),
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
+          }),
+        ]
+      : []),
   ];
 
-  const normalizedBaseURL = baseURL.replace(/\/+$/, '');
   const socialEntries =
     authentication.enabled && authentication.providers?.social
       ? Object.entries(authentication.providers.social)
@@ -201,7 +242,10 @@ export function createAuth(fastify: FastifyInstance) {
       : {}),
     database: drizzleAdapter(fastify.db.builder, {
       provider: mapEngineToDrizzleProvider(engine),
-      schema: fastify.db.tables,
+      schema: {
+        ...fastify.db.tables,
+        ...(fastify.db.tables.jwks ? {jwkss: fastify.db.tables.jwks} : {}),
+      },
       usePlural: true,
     }),
     user: {

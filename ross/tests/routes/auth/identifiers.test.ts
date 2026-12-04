@@ -63,6 +63,7 @@ describe('Auth Route API Identifiers & Policy Overrides', () => {
           delivery,
           mfa: {enabled: true},
           apiKey: {enabled: true},
+          jwt: {enabled: true},
           providers: {
             emailAndPassword: {
               enabled: true,
