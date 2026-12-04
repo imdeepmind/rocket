@@ -24,6 +24,20 @@ import {
   sqliteExecMock,
 } from '@tests/helpers/db-mocks';
 
+vi.mock('@/migrator/hints', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/migrator/hints')>();
+  return {
+    ...actual,
+    promptForMissingHints: vi.fn().mockResolvedValue([
+      {
+        type: 'create',
+        kind: 'table',
+        entity: ['public', 'notes'],
+      },
+    ]),
+  };
+});
+
 type MigratorTestConfig = Omit<ResolvedAppConfig, 'data'> & {
   data: {models: Record<string, ModelConfig>};
 };
@@ -325,6 +339,118 @@ describe('migrateDatabase', () => {
       expect(discoverMigrations).not.toHaveBeenCalled();
       expect(validateMigrations).not.toHaveBeenCalled();
       expect(runCustomMigrations).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('interactive & max hint passes', () => {
+    it('resolves MissingHintsError interactively across postgres, mysql, and sqlite', async () => {
+      const missingError = Object.assign(new Error('Missing hints'), {
+        code: 'missing_hints',
+        missingHints: [
+          {
+            type: 'rename_or_create',
+            kind: 'table',
+            entity: ['public', 'notes'],
+          },
+        ],
+      });
+
+      // Postgres interactive
+      vi.mocked(pushPostgresSchema)
+        .mockRejectedValueOnce(missingError)
+        .mockResolvedValueOnce({
+          sqlStatements: [],
+          hints: [],
+          apply: applyMock,
+        });
+      await migrateDatabase(
+        {
+          ...getBaseConfig('postgres'),
+          data: {
+            models: {
+              notes: resolveModel({
+                fields: {id: {type: 'integer', primaryKey: true}},
+              }),
+            },
+          },
+        },
+        {interactive: true},
+      );
+
+      // MySQL interactive
+      vi.mocked(pushMysqlSchema)
+        .mockRejectedValueOnce(missingError)
+        .mockResolvedValueOnce({
+          sqlStatements: [],
+          hints: [],
+          apply: applyMock,
+        });
+      await migrateDatabase(
+        {
+          ...getBaseConfig('mysql'),
+          data: {
+            models: {
+              notes: resolveModel({
+                fields: {id: {type: 'integer', primaryKey: true}},
+              }),
+            },
+          },
+        },
+        {interactive: true},
+      );
+
+      // SQLite interactive
+      vi.mocked(pushSqliteSchema)
+        .mockRejectedValueOnce(missingError)
+        .mockResolvedValueOnce({
+          sqlStatements: [],
+          hints: [],
+          apply: applyMock,
+        });
+      await migrateDatabase(
+        {
+          ...getBaseConfig('sqlite'),
+          data: {
+            models: {
+              notes: resolveModel({
+                fields: {id: {type: 'integer', primaryKey: true}},
+              }),
+            },
+          },
+        },
+        {interactive: true},
+      );
+    });
+
+    it('throws when MissingHintsError exceeds MAX_HINT_PASSES with force=true', async () => {
+      const missingError = Object.assign(new Error('Missing hints'), {
+        code: 'missing_hints',
+        missingHints: [
+          {
+            type: 'rename_or_create',
+            kind: 'table',
+            entity: ['public', 'notes'],
+          },
+        ],
+      });
+
+      vi.mocked(pushPostgresSchema).mockRejectedValue(missingError);
+      await expect(
+        migrateDatabase(
+          {
+            ...getBaseConfig('postgres'),
+            data: {
+              models: {
+                notes: resolveModel({
+                  fields: {id: {type: 'integer', primaryKey: true}},
+                }),
+              },
+            },
+          },
+          {force: true},
+        ),
+      ).rejects.toThrow(/exceeded maximum hint resolution passes/);
+      vi.mocked(pushPostgresSchema).mockReset();
     });
   });
 });

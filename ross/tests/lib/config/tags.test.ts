@@ -56,4 +56,16 @@ describe('deriveApiTags', () => {
   test('malformed identifiers return no tags', () => {
     expect(deriveApiTags('not-an-identifier')).toEqual([]);
   });
+
+  test('covers refresh auth tag and unknown model operation fallback', () => {
+    expect(deriveApiTags('auth.v1.users.unknown.refresh')).toEqual([
+      'Users',
+      'Auth',
+      'Login',
+    ]);
+    expect(deriveApiTags('model.v1.users.unknown.unknownOp')).toEqual([
+      'Users',
+      'Read',
+    ]);
+  });
 });

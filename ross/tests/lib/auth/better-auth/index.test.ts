@@ -147,4 +147,40 @@ describe('better-auth core bootstrap', () => {
     expect(disabledApp.auth).toBeUndefined();
     await disabledApp.close();
   });
+
+  it('applies cookie attribute and emailAndPassword defaults when sparse objects are provided', async () => {
+    const app = Fastify();
+    app.appConfig = buildAppConfig({
+      authentication: {
+        enabled: true,
+        secret: 'test-better-auth-secret-minimum-32-chars!!',
+        trustedOrigins: [],
+        session: {
+          cookie: {
+            prefix: 'custom',
+            domain: 'example.com',
+          },
+        },
+        apiKey: {
+          enabled: true,
+        },
+        mfa: {
+          enabled: true,
+        },
+        providers: {
+          emailAndPassword: {},
+        },
+      } as ResolvedAppConfig['authentication'],
+    });
+    await app.register(databasePlugin);
+
+    const auth = createAuth(app);
+    expect(auth.options.advanced?.cookiePrefix).toBe('custom');
+    expect(auth.options.advanced?.defaultCookieAttributes?.domain).toBe(
+      'example.com',
+    );
+    expect(auth.options.emailAndPassword?.enabled).toBe(false);
+
+    await app.close();
+  });
 });

@@ -15,13 +15,7 @@ const MODEL_OPERATION_TAGS: Record<string, string> = {
 function getAuthOperationTag(operation: string): string {
   const known = AUTH_OPERATION_MAP[operation]?.tag;
   if (known) return known;
-  if (
-    operation === 'login' ||
-    operation === 'refresh' ||
-    operation === 'logout'
-  ) {
-    return 'Login';
-  }
+  if (operation === 'refresh') return 'Login';
   if (operation === 'registration') return 'Register';
   if (operation === 'changePassword' || operation === 'forgotPassword') {
     return 'Password';

@@ -173,6 +173,10 @@ describe('Auth Route Shared Helpers', () => {
         statusCode: 500,
         message: 'Authentication failed',
       });
+      expect(mapAuthError(new APIError('BAD_REQUEST'))).toEqual({
+        statusCode: 400,
+        message: 'Authentication failed',
+      });
     });
 
     it('maps generic Error with statusCode and defaults out-of-range status to 500', () => {

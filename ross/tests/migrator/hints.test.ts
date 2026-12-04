@@ -3,10 +3,11 @@ import * as os from 'os';
 import * as path from 'path';
 import {PassThrough} from 'stream';
 
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 
 import {
   autoResolveMissingHints,
+  extractMysqlDatabaseName,
   formatMissingHintsGuidance,
   introspectRenameCandidates,
   isMissingHintsError,
@@ -187,5 +188,161 @@ describe('migrator hints helpers', () => {
     expect(msg).toContain('--hints');
     expect(msg).toContain('--force');
     expect(msg).toContain('notes');
+  });
+
+  it('extractMysqlDatabaseName handles invalid URLs and parseHintsOption handles edge cases', () => {
+    expect(extractMysqlDatabaseName('not a url')).toBe('');
+    expect(parseHintsOption(undefined)).toEqual([]);
+    expect(parseHintsOption('   ')).toEqual([]);
+    expect(() => parseHintsOption('not-json')).toThrow();
+    expect(() => parseHintsOption('[1]')).toThrow(/JSON array/);
+  });
+
+  it('introspectRenameCandidates queries postgres, mysql, and sqlite including timestamps', async () => {
+    const pgQuery = vi
+      .fn()
+      .mockResolvedValueOnce([{name: 'old_tbl'}, {name: 'notes'}])
+      .mockResolvedValueOnce([
+        {name: 'id'},
+        {name: 'old_col'},
+        {name: 'created_at'},
+      ]);
+    const models = {
+      notes: {
+        timestamps: true,
+        fields: {id: {type: 'integer', primaryKey: true}},
+      },
+    } as never;
+    const missing = [
+      {type: 'rename_or_create', kind: 'table', entity: ['public', 'posts']},
+      {
+        type: 'rename_or_create',
+        kind: 'column',
+        entity: ['public', 'notes', 'body'],
+      },
+    ] as never;
+
+    const pgCandidates = await introspectRenameCandidates(
+      pgQuery,
+      'postgres',
+      'postgres://u:p@localhost:5432/app',
+      models,
+      missing,
+    );
+    expect(pgCandidates.get('rename_or_create:table:public.posts')).toEqual([
+      ['public', 'old_tbl'],
+    ]);
+    expect(
+      pgCandidates.get('rename_or_create:column:public.notes.body'),
+    ).toEqual([['public', 'notes', 'old_col']]);
+
+    const mysqlQuery = vi
+      .fn()
+      .mockResolvedValueOnce([{TABLE_NAME: 'legacy_tbl'}])
+      .mockResolvedValueOnce([{COLUMN_NAME: 'legacy_col'}]);
+    const mysqlCandidates = await introspectRenameCandidates(
+      mysqlQuery,
+      'mysql',
+      'mysql://u:p@localhost:3306/appdb',
+      models,
+      missing,
+    );
+    expect(mysqlCandidates.get('rename_or_create:table:public.posts')).toEqual([
+      ['public', 'legacy_tbl'],
+    ]);
+    expect(
+      mysqlCandidates.get('rename_or_create:column:public.notes.body'),
+    ).toEqual([['public', 'notes', 'legacy_col']]);
+
+    const sqliteQuery = vi
+      .fn()
+      .mockResolvedValueOnce([{name: 'sqlite_old_tbl'}])
+      .mockResolvedValueOnce([{name: 'sqlite_old_col'}]);
+    const sqliteCandidates = await introspectRenameCandidates(
+      sqliteQuery,
+      'sqlite',
+      'file:./test.db',
+      models,
+      missing,
+    );
+    expect(sqliteCandidates.get('rename_or_create:table:public.posts')).toEqual(
+      [['public', 'sqlite_old_tbl']],
+    );
+    expect(
+      sqliteCandidates.get('rename_or_create:column:public.notes.body'),
+    ).toEqual([['public', 'notes', 'sqlite_old_col']]);
+
+    // Column hint with missing tableName is skipped, and missing model falls back to empty fields
+    const edgeCandidates = await introspectRenameCandidates(
+      vi.fn().mockResolvedValue([{name: 'col1'}]),
+      'postgres',
+      'postgres://u:p@localhost:5432/app',
+      {},
+      [
+        {type: 'rename_or_create', kind: 'column', entity: ['public']},
+        {
+          type: 'rename_or_create',
+          kind: 'column',
+          entity: ['public', 'unconfigured_tbl', 'col2'],
+        },
+      ] as never,
+    );
+    expect(edgeCandidates.has('rename_or_create:column:public')).toBe(false);
+    expect(
+      edgeCandidates.get(
+        'rename_or_create:column:public.unconfigured_tbl.col2',
+      ),
+    ).toEqual([['public', 'unconfigured_tbl', 'col1']]);
+  });
+
+  it('promptForMissingHints handles empty default, invalid retry, and confirm_data_loss y', async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    setTimeout(() => {
+      input.write('99\n');
+    }, 5);
+    setTimeout(() => {
+      input.write('\n');
+    }, 10);
+    setTimeout(() => {
+      input.write('y\n');
+    }, 15);
+
+    const resolved = await promptForMissingHints(
+      [
+        {type: 'rename_or_create', kind: 'table', entity: ['public', 'posts']},
+        {
+          type: 'confirm_data_loss',
+          kind: 'column',
+          entity: ['public', 'posts', 'legacy'],
+          reason: 'column drop',
+        },
+      ],
+      new Map(),
+      {input, output},
+    );
+
+    expect(resolved).toEqual([
+      {type: 'create', kind: 'table', entity: ['public', 'posts']},
+      {
+        type: 'confirm_data_loss',
+        kind: 'column',
+        entity: ['public', 'posts', 'legacy'],
+      },
+    ]);
+
+    const emptyEntityIn = new PassThrough();
+    const emptyEntityOut = new PassThrough();
+    setTimeout(() => {
+      emptyEntityIn.write('2\n');
+    }, 5);
+    const renameFromEmpty = await promptForMissingHints(
+      [{type: 'rename_or_create', kind: 'table', entity: []}],
+      new Map([['rename_or_create:table:', [[]]]]),
+      {input: emptyEntityIn, output: emptyEntityOut},
+    );
+    expect(renameFromEmpty).toEqual([
+      {type: 'rename', kind: 'table', from: [], to: []},
+    ]);
   });
 });

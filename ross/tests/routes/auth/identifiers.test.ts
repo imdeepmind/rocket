@@ -9,6 +9,7 @@ import migrateDatabase from '@/migrator/index';
 import authPlugin from '@/plugin/auth';
 import databasePlugin from '@/plugin/database';
 import responsePlugin from '@/plugin/response';
+import swaggerPlugin from '@/plugin/swagger';
 
 import {AUTH_OPERATIONS} from '@/lib/config/auth-operations';
 import {resolveConfig} from '@/lib/config/resolve';
@@ -36,7 +37,10 @@ describe('Auth Route API Identifiers & Policy Overrides', () => {
     }
   });
 
-  async function buildTestApp(apis: Record<string, unknown> = {}) {
+  async function buildTestApp(
+    apis: Record<string, unknown> = {},
+    delivery: 'cookie' | 'bearer' | 'both' = 'bearer',
+  ) {
     const dir = mkdtempSync(join(tmpdir(), 'ross-auth-ids-'));
     tempDirs.push(dir);
     const dbPath = join(dir, 'test.sqlite');
@@ -56,7 +60,7 @@ describe('Auth Route API Identifiers & Policy Overrides', () => {
         },
         authentication: {
           ...betterAuthConfig,
-          delivery: 'bearer',
+          delivery,
           mfa: {enabled: true},
           apiKey: {enabled: true},
           providers: {
@@ -111,6 +115,7 @@ describe('Auth Route API Identifiers & Policy Overrides', () => {
     registerNotFoundHandler(app);
     await app.register(databasePlugin);
     await app.register(responsePlugin);
+    await app.register(swaggerPlugin);
     await app.register(authPlugin);
     registerAuthRoutes(app, config);
     await app.ready();
@@ -188,5 +193,125 @@ describe('Auth Route API Identifiers & Policy Overrides', () => {
     });
     expect(meRes.statusCode).toBe(403);
     expect(meRes.json().message).toBe('Forbidden: Insufficient permissions');
+  });
+
+  it('skips all 36 auth routes when every auth identifier is disabled in apis', async () => {
+    const disabledApis = Object.fromEntries(
+      AUTH_OPERATIONS.map(def => [
+        `auth.v1.users.unknown.${def.operation}`,
+        {enabled: false},
+      ]),
+    );
+    const {registeredIdentifiers} = await buildTestApp(disabledApis, 'cookie');
+    expect(registeredIdentifiers).toEqual([]);
+  });
+
+  it('forwards auth instance and session errors through sendAuthError across auth routes', async () => {
+    const {app} = await buildTestApp({
+      'auth.v1.users.unknown.me': {authorization: false},
+    });
+
+    // Unauthenticated /auth/me with authorization override hits requireSession catch in me.ts
+    const unauthMe = await app.inject({method: 'GET', url: '/auth/me'});
+    expect(unauthMe.statusCode).toBe(401);
+
+    // Register a user to obtain a valid bearer token
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        name: 'Err User',
+        email: 'err@example.com',
+        password: 'password@123A',
+      },
+    });
+    expect(reg.statusCode).toBe(200);
+    const token = reg.json().data.token as string;
+    const authHeader = {authorization: `Bearer ${token}`};
+
+    // Stub each auth.api method (keeping getSession intact) so every route
+    // passes requireSession and hits its catch (err) -> sendAuthError path
+    const api = app.auth!.api as unknown as Record<
+      string,
+      (...args: unknown[]) => unknown
+    >;
+    const methodNames = [
+      'listUserAccounts',
+      'linkSocialAccount',
+      'createApiKey',
+      'listApiKeys',
+      'requestEmailChangeEmailOTP',
+      'signOut',
+      'updateUser',
+      'disableTwoFactor',
+      'enableTwoFactor',
+      'generateBackupCodes',
+      'getTOTPURI',
+      'changePassword',
+      'listSessions',
+      'revokeSession',
+      'revokeSessions',
+      'revokeOtherSessions',
+    ];
+    for (const name of methodNames) {
+      vi.spyOn(api, name).mockRejectedValueOnce(new Error('boom'));
+    }
+
+    const calls: Array<{
+      method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+      url: string;
+      payload?: Record<string, unknown>;
+    }> = [
+      {method: 'GET', url: '/auth/accounts'},
+      {
+        method: 'POST',
+        url: '/auth/accounts/link',
+        payload: {provider: 'google'},
+      },
+      {
+        method: 'POST',
+        url: '/auth/api-keys',
+        payload: {},
+      },
+      {method: 'GET', url: '/auth/api-keys'},
+      {
+        method: 'POST',
+        url: '/auth/email/change/request',
+        payload: {newEmail: 'new@example.com'},
+      },
+      {method: 'POST', url: '/auth/logout'},
+      {method: 'PATCH', url: '/auth/me', payload: {name: 'Updated'}},
+      {method: 'POST', url: '/auth/mfa/disable', payload: {password: 'p'}},
+      {method: 'POST', url: '/auth/mfa/enable', payload: {password: 'p'}},
+      {
+        method: 'POST',
+        url: '/auth/mfa/backup-codes/generate',
+        payload: {password: 'p'},
+      },
+      {method: 'POST', url: '/auth/mfa/totp/uri', payload: {password: 'p'}},
+      {
+        method: 'POST',
+        url: '/auth/password/change',
+        payload: {currentPassword: 'a', newPassword: 'b'},
+      },
+      {method: 'GET', url: '/auth/sessions'},
+      {
+        method: 'POST',
+        url: '/auth/sessions/revoke',
+        payload: {token: 'tok'},
+      },
+      {method: 'POST', url: '/auth/sessions/revoke-all'},
+      {method: 'POST', url: '/auth/sessions/revoke-others'},
+    ];
+
+    for (const c of calls) {
+      const res = await app.inject({
+        method: c.method,
+        url: c.url,
+        headers: authHeader,
+        ...(c.payload !== undefined ? {payload: c.payload} : {}),
+      });
+      expect(res.statusCode).toBe(500);
+    }
   });
 });
