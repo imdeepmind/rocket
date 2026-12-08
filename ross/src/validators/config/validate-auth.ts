@@ -92,6 +92,12 @@ function validateAuthConstraints(config: AppConfig): string[] {
     );
   }
 
+  if (authentication.mfa?.enabled && !emailAndPasswordEnabled) {
+    errors.push(
+      '/authentication/mfa/enabled: authentication.providers.emailAndPassword must be enabled when mfa is enabled',
+    );
+  }
+
   const hasSocialProviders =
     Object.keys(authentication.providers?.social ?? {}).length > 0;
   const hasApiKey = authentication.apiKey?.enabled === true;

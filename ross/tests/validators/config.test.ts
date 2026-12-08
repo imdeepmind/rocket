@@ -4031,6 +4031,23 @@ describe('validateInvalidAuthConfig', () => {
       expected: 'integrations.email must be configured when mfa is enabled',
     },
     {
+      name: 'missing emailAndPassword when mfa is enabled',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          providers: {
+            emailAndPassword: {enabled: false},
+            social: {
+              google: {clientId: 'gid', clientSecret: 'gsecret'},
+            },
+          },
+          mfa: {enabled: true},
+        },
+      },
+      expected:
+        'authentication.providers.emailAndPassword must be enabled when mfa is enabled',
+    },
+    {
       name: 'no auth method enabled',
       patch: {
         authentication: {
