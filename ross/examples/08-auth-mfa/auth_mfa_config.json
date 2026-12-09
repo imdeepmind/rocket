@@ -1,0 +1,48 @@
+{
+  "application": {
+    "name": "MFA Auth API",
+    "baseURL": "http://localhost:3000"
+  },
+  "integrations": {
+    "email": {
+      "provider": "sendgrid",
+      "config": {
+        "apiKey": "env:SENDGRID_API_KEY",
+        "fromEmail": "noreply@example.com"
+      }
+    }
+  },
+  "authentication": {
+    "enabled": true,
+    "secret": "env:BETTER_AUTH_SECRET",
+    "delivery": "both",
+    "providers": {
+      "emailAndPassword": {
+        "enabled": true,
+        "requireEmailVerification": false
+      }
+    },
+    "mfa": {
+      "enabled": true,
+      "otpPeriod": "5m",
+      "issuer": "ROSS MFA Example"
+    }
+  },
+  "data": {
+    "models": {
+      "notes": {
+        "fields": {
+          "id": {
+            "type": "integer",
+            "primaryKey": true,
+            "autoIncrement": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": false
+          }
+        }
+      }
+    }
+  }
+}
