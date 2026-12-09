@@ -44,3 +44,4 @@ Configure GitLab OAuth 2.0 login under `authentication.providers.social.gitlab`.
 ## Notes
 
 - **Default scopes**: Better Auth requests `read_user` by default.
+- **Self-hosted GitLab**: Pass `"issuer": "https://gitlab.company.com"` to point at a self-hosted GitLab instance instead of `https://gitlab.com`.

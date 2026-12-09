@@ -6,17 +6,13 @@ sidebar_position: 14
 
 This guide covers enterprise and commerce OAuth 2.0 / OIDC providers built into Better Auth. For each provider, register `<application.baseURL>/api/auth/sso/callback/<provider>` in the provider's console.
 
-:::note[Provider-specific configuration fields]
-
-ROSS's `authentication.providers.social.<provider>` schema accepts `clientId`, `clientSecret`, and `scopes`. Providers in Better Auth that require additional top-level options (such as Amazon Cognito's `domain`/`region` or Salesforce's custom `loginUrl`) have extra details noted below.
-
-:::
-
 ## Amazon Cognito (`cognito`)
 
 - **Callback URL**: `<application.baseURL>/api/auth/sso/callback/cognito`
 - **Default scopes**: `openid`, `profile`, `email`
-- **Notes**: Better Auth's Cognito adapter requires `domain`, `region`, and `userPoolId` in addition to `clientId`/`clientSecret`. See [Better Auth Cognito docs](https://www.better-auth.com/docs/authentication/cognito).
+- **Required fields**: `clientId`, `clientSecret`, `domain`, `region`, `userPoolId`
+- **Optional fields**: `requireClientSecret` (`boolean`), `identityProvider` (`string`), `scopes`
+- **Reference**: [Better Auth Cognito docs](https://www.better-auth.com/docs/authentication/cognito)
 
 ```json
 {
@@ -25,7 +21,11 @@ ROSS's `authentication.providers.social.<provider>` schema accepts `clientId`, `
       "social": {
         "cognito": {
           "clientId": "env:COGNITO_CLIENT_ID",
-          "clientSecret": "env:COGNITO_CLIENT_SECRET"
+          "clientSecret": "env:COGNITO_CLIENT_SECRET",
+          "domain": "your-app.auth.us-east-1.amazoncognito.com",
+          "region": "us-east-1",
+          "userPoolId": "us-east-1_XXXXXXXXX",
+          "identityProvider": "Google"
         }
       }
     }
@@ -37,6 +37,7 @@ ROSS's `authentication.providers.social.<provider>` schema accepts `clientId`, `
 
 - **Callback URL**: `<application.baseURL>/api/auth/sso/callback/paybin`
 - **Default scopes**: `openid`, `profile`, `email`
+- **Optional fields**: `issuer` (`string`), `scopes`
 - **Reference**: [Better Auth Paybin docs](https://www.better-auth.com/docs/authentication/paybin)
 
 ```json
@@ -58,7 +59,8 @@ ROSS's `authentication.providers.social.<provider>` schema accepts `clientId`, `
 
 - **Callback URL**: `<application.baseURL>/api/auth/sso/callback/paypal`
 - **Default scopes**: `openid`, `profile`, `email`
-- **Notes**: Enable **Log in with PayPal** in the PayPal Developer Dashboard and ensure **Email** and **Full Name** attributes are checked.
+- **Optional fields**: `environment` (`"sandbox" | "live"`), `requestShippingAddress` (`boolean`), `scopes`
+- **Notes**: Enable **Log in with PayPal** in the PayPal Developer Dashboard and ensure **Email** and **Full Name** attributes are checked. Set `"environment": "live"` for production.
 - **Reference**: [Better Auth PayPal docs](https://www.better-auth.com/docs/authentication/paypal)
 
 ```json
@@ -101,7 +103,8 @@ ROSS's `authentication.providers.social.<provider>` schema accepts `clientId`, `
 
 - **Callback URL**: `<application.baseURL>/api/auth/sso/callback/salesforce`
 - **Default scopes**: `openid`, `profile`, `email`
-- **Notes**: Create a **Connected App** in Salesforce Setup with OAuth enabled and `openid`, `profile`, and `email` scopes selected. Standard login uses `https://login.salesforce.com`.
+- **Optional fields**: `environment` (`"sandbox" | "production"`), `loginUrl` (`string`), `scopes`
+- **Notes**: Create a **Connected App** in Salesforce Setup with OAuth enabled and `openid`, `profile`, and `email` scopes selected. Standard login uses `https://login.salesforce.com`; pass `environment: "sandbox"` or a custom My Domain `loginUrl` as needed.
 - **Reference**: [Better Auth Salesforce docs](https://www.better-auth.com/docs/authentication/salesforce)
 
 ```json

@@ -45,5 +45,6 @@ Configure Sign in with Apple under `authentication.providers.social.apple`. See 
 ## Notes
 
 - **`trustedOrigins` requirement**: Apple sends its OAuth callback via cross-origin `POST` (`response_mode=form_post`). Add `"https://appleid.apple.com"` to `authentication.trustedOrigins` so callbacks are accepted.
+- **Optional fields**: `appBundleIdentifier` (`string`) and `audience` (`string | string[]`) for validating native iOS `idToken` payloads when your app bundle ID differs from your web Services ID.
 - **HTTPS requirement**: Apple does not allow `http://localhost` redirect URIs; use an `https:` domain or tunnel during local testing.
 - **Direct ID token sign-in**: Native iOS/macOS apps can pass `{ "idToken": { "token": "<apple-identity-token>", "user": { "name": { "firstName": "Jane", "lastName": "Doe" }, "email": "jane@example.com" } } }` to `POST /api/auth/sso/apple`.

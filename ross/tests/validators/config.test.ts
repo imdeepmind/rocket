@@ -4083,6 +4083,87 @@ describe('validateInvalidAuthConfig', () => {
       expected:
         '/data/models/users/fields/email: core auth field "email" cannot be overridden',
     },
+    {
+      name: 'cognito missing required domain, region, userPoolId',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          providers: {
+            social: {
+              cognito: {clientId: 'cid', clientSecret: 'csec'},
+            },
+          },
+        },
+      },
+      expected: '/authentication/providers/social/cognito',
+    },
+    {
+      name: 'cognito with unknown property',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          providers: {
+            social: {
+              cognito: {
+                clientId: 'cid',
+                clientSecret: 'csec',
+                domain: 'auth.example.com',
+                region: 'us-east-1',
+                userPoolId: 'us-east-1_abc',
+                googleStealMyData: true,
+              },
+            },
+          },
+        },
+      },
+      expected: 'must NOT have additional properties',
+    },
+    {
+      name: 'tiktok using clientId instead of clientKey',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          providers: {
+            social: {
+              tiktok: {clientId: 'tid', clientSecret: 'tsec'},
+            },
+          },
+        },
+      },
+      expected: '/authentication/providers/social/tiktok',
+    },
+    {
+      name: 'paybin with unsupported domain property',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          providers: {
+            social: {
+              paybin: {
+                clientId: 'pid',
+                clientSecret: 'psec',
+                domain: 'example.com',
+              },
+            },
+          },
+        },
+      },
+      expected: 'must NOT have additional properties',
+    },
+    {
+      name: 'unknown social provider key',
+      patch: {
+        authentication: {
+          ...authBase().authentication,
+          providers: {
+            social: {
+              notARealProvider: {clientId: 'id', clientSecret: 'sec'},
+            },
+          },
+        },
+      },
+      expected: 'must NOT have additional properties',
+    },
   ])('rejects $name', ({patch, expected}) => {
     expectInvalid({...authBase(), ...patch}, expected);
   });
@@ -4102,6 +4183,50 @@ describe('validateValidAuthConfig', () => {
         delivery: 'both',
         apiKey: {enabled: true},
         mfa: {enabled: true},
+      },
+    };
+    expect(() => validateConfig(config as unknown as AppConfig)).not.toThrow();
+  });
+
+  it('accepts per-provider social options for cognito, tiktok, microsoft, salesforce, and paybin', () => {
+    const config = {
+      ...authBase(),
+      authentication: {
+        ...authBase().authentication,
+        providers: {
+          social: {
+            cognito: {
+              clientId: 'cid',
+              clientSecret: 'csec',
+              domain: 'app.auth.us-east-1.amazoncognito.com',
+              region: 'us-east-1',
+              userPoolId: 'us-east-1_pool',
+              identityProvider: 'Google',
+            },
+            tiktok: {
+              clientKey: 'tkey',
+              clientSecret: 'tsec',
+              scopes: ['user.info.basic'],
+            },
+            microsoft: {
+              clientId: 'mid',
+              clientSecret: 'msec',
+              tenantId: 'organizations',
+              disableProfilePhoto: true,
+            },
+            salesforce: {
+              clientId: 'sid',
+              clientSecret: 'ssec',
+              environment: 'sandbox',
+              loginUrl: 'https://test.salesforce.com',
+            },
+            paybin: {
+              clientId: 'pid',
+              clientSecret: 'psec',
+              issuer: 'https://idp.paybin.io',
+            },
+          },
+        },
       },
     };
     expect(() => validateConfig(config as unknown as AppConfig)).not.toThrow();

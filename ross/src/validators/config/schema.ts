@@ -702,18 +702,152 @@ const sessionSchema = {
   },
 };
 
-const socialProviderSchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['clientId', 'clientSecret'],
-  properties: {
-    clientId: {type: 'string', minLength: 1},
+function buildSocialProviderSchema(
+  required: string[],
+  extraProperties: Record<string, unknown> = {},
+) {
+  const properties: Record<string, unknown> = {
     clientSecret: {type: 'string', minLength: 1},
     scopes: {
       type: 'array',
       items: {type: 'string', minLength: 1},
       uniqueItems: true,
     },
+    ...extraProperties,
+  };
+  if (required.includes('clientId') && !('clientId' in properties)) {
+    properties.clientId = {type: 'string', minLength: 1};
+  }
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required,
+    properties,
+  };
+}
+
+const standardSocialProviderSchema = buildSocialProviderSchema([
+  'clientId',
+  'clientSecret',
+]);
+
+const socialProvidersMapSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    apple: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      appBundleIdentifier: {type: 'string', minLength: 1},
+      audience: {
+        oneOf: [
+          {type: 'string', minLength: 1},
+          {type: 'array', items: {type: 'string', minLength: 1}, minItems: 1},
+        ],
+      },
+    }),
+    atlassian: standardSocialProviderSchema,
+    cloudflare: standardSocialProviderSchema,
+    cognito: buildSocialProviderSchema(
+      ['clientId', 'clientSecret', 'domain', 'region', 'userPoolId'],
+      {
+        domain: {type: 'string', minLength: 1},
+        region: {type: 'string', minLength: 1},
+        userPoolId: {type: 'string', minLength: 1},
+        requireClientSecret: {type: 'boolean'},
+        identityProvider: {type: 'string', minLength: 1},
+      },
+    ),
+    discord: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      prompt: {type: 'string', enum: ['none', 'consent']},
+      permissions: {type: 'integer'},
+    }),
+    dropbox: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      accessType: {type: 'string', enum: ['offline', 'online', 'legacy']},
+    }),
+    facebook: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      fields: {type: 'array', items: {type: 'string', minLength: 1}},
+      configId: {type: 'string', minLength: 1},
+    }),
+    figma: standardSocialProviderSchema,
+    github: standardSocialProviderSchema,
+    gitlab: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      issuer: {type: 'string', minLength: 1},
+    }),
+    google: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      accessType: {type: 'string', enum: ['offline', 'online']},
+      display: {type: 'string', enum: ['page', 'popup', 'touch', 'wap']},
+      hd: {type: 'string', minLength: 1},
+      includeGrantedScopes: {type: 'boolean'},
+    }),
+    huggingface: standardSocialProviderSchema,
+    kakao: standardSocialProviderSchema,
+    kick: standardSocialProviderSchema,
+    line: standardSocialProviderSchema,
+    linear: standardSocialProviderSchema,
+    linkedin: standardSocialProviderSchema,
+    microsoft: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      tenantId: {type: 'string', minLength: 1},
+      authority: {type: 'string', minLength: 1},
+      profilePhotoSize: {
+        type: 'integer',
+        enum: [48, 64, 96, 120, 240, 360, 432, 504, 648],
+      },
+      disableProfilePhoto: {type: 'boolean'},
+    }),
+    naver: standardSocialProviderSchema,
+    notion: standardSocialProviderSchema,
+    paybin: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      issuer: {type: 'string', minLength: 1},
+    }),
+    paypal: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      environment: {type: 'string', enum: ['sandbox', 'live']},
+      requestShippingAddress: {type: 'boolean'},
+    }),
+    polar: standardSocialProviderSchema,
+    railway: standardSocialProviderSchema,
+    reddit: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      duration: {type: 'string', minLength: 1},
+    }),
+    roblox: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      prompt: {
+        type: 'string',
+        enum: [
+          'none',
+          'consent',
+          'login',
+          'select_account',
+          'select_account consent',
+        ],
+      },
+    }),
+    salesforce: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      environment: {type: 'string', enum: ['sandbox', 'production']},
+      loginUrl: {type: 'string', minLength: 1},
+    }),
+    slack: standardSocialProviderSchema,
+    spotify: standardSocialProviderSchema,
+    tiktok: buildSocialProviderSchema(['clientKey', 'clientSecret'], {
+      clientKey: {type: 'string', minLength: 1},
+    }),
+    twitch: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      claims: {type: 'array', items: {type: 'string', minLength: 1}},
+    }),
+    twitter: standardSocialProviderSchema,
+    vercel: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      tokenEndpointAuth: {
+        type: 'string',
+        enum: ['client_secret_basic', 'client_secret_post'],
+      },
+    }),
+    vk: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      scheme: {type: 'string', enum: ['light', 'dark']},
+    }),
+    wechat: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      platformType: {type: 'string', enum: ['WebsiteApp']},
+      lang: {type: 'string', enum: ['cn', 'en']},
+    }),
+    zoom: buildSocialProviderSchema(['clientId', 'clientSecret'], {
+      pkce: {type: 'boolean'},
+    }),
   },
 };
 
@@ -732,13 +866,7 @@ const authProvidersSchema = {
         otpExpiresIn: {type: 'string', pattern: durationPattern},
       },
     },
-    social: {
-      type: 'object',
-      patternProperties: {
-        '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$': socialProviderSchema,
-      },
-      additionalProperties: false,
-    },
+    social: socialProvidersMapSchema,
   },
 };
 

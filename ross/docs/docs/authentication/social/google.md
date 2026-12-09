@@ -45,5 +45,6 @@ Configure Google OAuth 2.0 / OpenID Connect login under `authentication.provider
 ## Notes
 
 - **Default scopes**: When `scopes` is omitted, Better Auth requests `email` and `profile`.
+- **Optional fields**: `accessType` (`"offline" | "online"`), `display` (`"page" | "popup" | "touch" | "wap"`), `hd` (restrict sign-in to a Google Workspace domain), and `includeGrantedScopes` (`boolean`).
 - **Direct ID token sign-in**: `POST /api/auth/sso/google` supports passing `{ "idToken": { "token": "<google-id-token>" } }` for mobile/native apps using Google Sign-In SDKs.
 - **API Keys & JWTs**: Users who sign in with Google can create per-user API keys (`/api/auth/api-keys`) and mint JWTs (`/api/auth/token`) without a password.

@@ -304,9 +304,11 @@ export interface EmailAndPasswordProviderConfig {
 }
 
 export interface SocialProviderConfig {
-  clientId: string;
+  clientId?: string;
+  clientKey?: string;
   clientSecret: string;
   scopes?: string[];
+  [key: string]: unknown;
 }
 
 export interface AuthProvidersConfig {
@@ -603,9 +605,11 @@ export interface ResolvedEmailAndPasswordProviderConfig {
 }
 
 export interface ResolvedSocialProviderConfig {
-  clientId: string;
+  clientId?: string;
+  clientKey?: string;
   clientSecret: string;
-  scopes: string[];
+  scopes?: string[];
+  [key: string]: unknown;
 }
 
 export interface ResolvedAuthProvidersConfig {

@@ -203,17 +203,17 @@ export function createAuth(fastify: FastifyInstance) {
   const socialProviders =
     socialEntries.length > 0
       ? (Object.fromEntries(
-          socialEntries.map(([provider, cfg]) => [
-            provider,
-            {
-              clientId: cfg.clientId,
-              clientSecret: cfg.clientSecret,
-              ...(cfg.scopes && cfg.scopes.length > 0
-                ? {scope: cfg.scopes}
-                : {}),
-              redirectURI: `${normalizedBaseURL}/api/auth/sso/callback/${provider}`,
-            },
-          ]),
+          socialEntries.map(([provider, cfg]) => {
+            const {scopes, ...rest} = cfg;
+            return [
+              provider,
+              {
+                ...rest,
+                ...(scopes && scopes.length > 0 ? {scope: scopes} : {}),
+                redirectURI: `${normalizedBaseURL}/api/auth/sso/callback/${provider}`,
+              },
+            ];
+          }),
         ) as BetterAuthOptions['socialProviders'])
       : undefined;
 

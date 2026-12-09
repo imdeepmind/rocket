@@ -183,4 +183,67 @@ describe('better-auth core bootstrap', () => {
 
     await app.close();
   });
+
+  it('forwards provider-specific social options to Better Auth', async () => {
+    const app = Fastify();
+    app.appConfig = buildAppConfig({
+      authentication: {
+        enabled: true,
+        secret: 'test-better-auth-secret-minimum-32-chars!!',
+        trustedOrigins: [],
+        providers: {
+          social: {
+            cognito: {
+              clientId: 'cid',
+              clientSecret: 'csec',
+              domain: 'app.auth.us-east-1.amazoncognito.com',
+              region: 'us-east-1',
+              userPoolId: 'us-east-1_pool',
+              scopes: ['openid', 'email'],
+            },
+            tiktok: {
+              clientKey: 'tkey',
+              clientSecret: 'tsec',
+              scopes: ['user.info.basic'],
+            },
+            microsoft: {
+              clientId: 'mid',
+              clientSecret: 'msec',
+              tenantId: 'organizations',
+            },
+          },
+        },
+      } as ResolvedAppConfig['authentication'],
+    });
+    await app.register(databasePlugin);
+
+    const auth = createAuth(app);
+    const providers = auth.options.socialProviders as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(providers.cognito).toMatchObject({
+      clientId: 'cid',
+      clientSecret: 'csec',
+      domain: 'app.auth.us-east-1.amazoncognito.com',
+      region: 'us-east-1',
+      userPoolId: 'us-east-1_pool',
+      scope: ['openid', 'email'],
+      redirectURI: 'https://auth.example.com/api/auth/sso/callback/cognito',
+    });
+    expect(providers.tiktok).toMatchObject({
+      clientKey: 'tkey',
+      clientSecret: 'tsec',
+      scope: ['user.info.basic'],
+      redirectURI: 'https://auth.example.com/api/auth/sso/callback/tiktok',
+    });
+    expect(providers.microsoft).toMatchObject({
+      clientId: 'mid',
+      clientSecret: 'msec',
+      tenantId: 'organizations',
+      redirectURI: 'https://auth.example.com/api/auth/sso/callback/microsoft',
+    });
+
+    await app.close();
+  });
 });

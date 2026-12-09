@@ -45,3 +45,4 @@ Configure Microsoft Entra ID (Azure AD) OAuth/OIDC login under `authentication.p
 
 - **Provider key**: Always use `"microsoft"` (not `"microsoft-entra-id"`) in `ross.json`.
 - **Scopes**: Better Auth requests `openid`, `profile`, `email`, and `User.Read` by default (adding `offline_access` if you need refresh tokens).
+- **Optional fields**: `tenantId` (for single-tenant Entra ID apps or `"organizations"` / `"consumers"`), `authority`, `profilePhotoSize` (`48`, `64`, `96`, `120`, `240`, `360`, `432`, `504`, `648`), and `disableProfilePhoto` (`boolean`).

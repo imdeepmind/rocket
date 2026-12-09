@@ -159,7 +159,8 @@ This guide covers community, gaming, regional, and media OAuth providers built i
 
 - **Callback URL**: `<application.baseURL>/api/auth/sso/callback/tiktok`
 - **Default scopes**: `user.info.basic`
-- **Notes**: TikTok uses a Client Key in its developer portal; pass it as `clientId` (Better Auth also accepts `clientKey` in native setups). See [Better Auth TikTok docs](https://www.better-auth.com/docs/authentication/tiktok).
+- **Required fields**: `clientKey`, `clientSecret` (TikTok uses `clientKey` instead of `clientId`)
+- **Reference**: [Better Auth TikTok docs](https://www.better-auth.com/docs/authentication/tiktok)
 
 ```json
 {
@@ -167,7 +168,7 @@ This guide covers community, gaming, regional, and media OAuth providers built i
     "providers": {
       "social": {
         "tiktok": {
-          "clientId": "env:TIKTOK_CLIENT_KEY",
+          "clientKey": "env:TIKTOK_CLIENT_KEY",
           "clientSecret": "env:TIKTOK_CLIENT_SECRET"
         }
       }
@@ -222,6 +223,7 @@ This guide covers community, gaming, regional, and media OAuth providers built i
 
 - **Callback URL**: `<application.baseURL>/api/auth/sso/callback/wechat`
 - **Default scopes**: `snsapi_login`
+- **Optional fields**: `platformType` (`"WebsiteApp"`), `lang` (`"cn" | "en"`), `scopes`
 - **Notes**: In WeChat Open Platform, use your AppID as `clientId` and AppSecret as `clientSecret`. See [Better Auth WeChat docs](https://www.better-auth.com/docs/authentication/wechat).
 
 ```json
