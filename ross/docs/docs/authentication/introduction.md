@@ -241,10 +241,34 @@ All auth routes return errors using ROSS's standard `{ code, message, data }` en
 }
 ```
 
+## Extending the `users` Model
+
+You do not need to define `users` in `data.models`—ROSS creates it automatically when `authentication.enabled` is `true` with `id` (`string`), `name`, `email`, `emailVerified`, `image`, `createdAt`, `updatedAt` (plus `twoFactorEnabled` when `mfa.enabled` is `true`).
+
+To add custom columns, indexes, or relations to `users`, declare only your additional fields under `data.models.users`:
+
+```json
+{
+  "data": {
+    "models": {
+      "users": {
+        "fields": {
+          "role": { "type": "string", "nullable": false, "default": "user" },
+          "company": { "type": "string", "nullable": true }
+        }
+      }
+    }
+  }
+}
+```
+
+- Do not redeclare ROSS's core auth fields (`id`, `name`, `email`, `emailVerified`, `image`, `createdAt`, `updatedAt`, `twoFactorEnabled`) in `data.models.users.fields`; startup validation rejects overrides of those locked columns.
+- Other auth tables (`sessions`, `accounts`, `verifications`, `apikeys`, `twoFactors`, `jwks`) are managed automatically and cannot be overridden in `data.models`.
+
 ## Startup Validation Rules
 
 - `application.baseURL` is required and must use `https:` (or `http:` for `localhost` / `127.0.0.1`).
 - `authentication.secret` is required and must be at least 32 characters long.
 - At least one authentication method must be enabled (`emailAndPassword.enabled`, at least one provider under `providers.social`, or `apiKey.enabled`).
-- Model names `sessions`, `accounts`, `verifications`, `apikeys`, `twoFactors`, and `_ross_sessions` are reserved in `data.models` when authentication is enabled.
+- Model names `sessions`, `accounts`, `verifications`, `apikeys`, `twoFactors`, and `jwks` are reserved in `data.models` when authentication is enabled.
 - Auto-generated CRUD endpoints for `users` (`model.<variant>.users.*`) are disabled by default to prevent accidental exposure of user records.

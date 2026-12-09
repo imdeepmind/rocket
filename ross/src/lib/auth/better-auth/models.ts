@@ -17,11 +17,7 @@ export const INTERNAL_AUTH_MODELS = new Set([
   'verifications',
   'apikeys',
   'twoFactors',
-]);
-
-export const RESERVED_AUTH_MODEL_NAMES = new Set([
-  ...INTERNAL_AUTH_MODELS,
-  '_ross_sessions',
+  'jwks',
 ]);
 
 export const LOCKED_USER_CORE_FIELDS = new Set([

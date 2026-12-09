@@ -3,7 +3,7 @@ import * as path from 'path';
 import {
   buildInjectedAuthModels,
   getLockedUserFields,
-  RESERVED_AUTH_MODEL_NAMES,
+  INTERNAL_AUTH_MODELS,
 } from '@/lib/auth/better-auth/models';
 
 import {CLIOptions, HTTPMethod, Mode} from '@/interfaces';
@@ -392,7 +392,7 @@ export function resolveData(
 
   if (authentication?.enabled) {
     for (const modelName of Object.keys(resolvedModels)) {
-      if (RESERVED_AUTH_MODEL_NAMES.has(modelName)) {
+      if (INTERNAL_AUTH_MODELS.has(modelName)) {
         throw new ConfigError(
           `/data/models/${modelName}: model name "${modelName}" is reserved when authentication is enabled`,
         );

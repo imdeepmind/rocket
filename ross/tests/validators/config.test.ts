@@ -4071,6 +4071,18 @@ describe('validateInvalidAuthConfig', () => {
       expected: '/data/models/sessions: model name "sessions" is reserved',
     },
     {
+      name: 'reserved jwks auth model name',
+      patch: {
+        data: {
+          models: {
+            ...authBase().data.models,
+            jwks: {fields: {id: {type: 'string', primaryKey: true}}},
+          },
+        },
+      },
+      expected: '/data/models/jwks: model name "jwks" is reserved',
+    },
+    {
       name: 'locked core column override on users',
       patch: {
         data: {

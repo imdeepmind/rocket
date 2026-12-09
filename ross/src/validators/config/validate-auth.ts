@@ -1,7 +1,7 @@
 import {
   getLockedUserFields,
+  INTERNAL_AUTH_MODELS,
   isInjectedAuthModel,
-  RESERVED_AUTH_MODEL_NAMES,
 } from '@/lib/auth/better-auth/models';
 
 import {AppConfig} from '@/interfaces/config';
@@ -109,10 +109,7 @@ function validateAuthConstraints(config: AppConfig): string[] {
   }
 
   for (const [modelName, model] of Object.entries(config.data.models)) {
-    if (
-      RESERVED_AUTH_MODEL_NAMES.has(modelName) &&
-      !isInjectedAuthModel(model)
-    ) {
+    if (INTERNAL_AUTH_MODELS.has(modelName) && !isInjectedAuthModel(model)) {
       errors.push(
         `/data/models/${modelName}: model name "${modelName}" is reserved when authentication is enabled`,
       );

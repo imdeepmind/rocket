@@ -97,7 +97,44 @@ Set `"disableModelAPIs": true` on a model when you want ROSS to manage its datab
 
 ### Authentication-Injected Models
 
-When `authentication.enabled` is `true`, ROSS automatically injects and manages Better Auth's internal models (`users`, `sessions`, `accounts`, `verifications`, plus `apikeys`, `twoFactors`, and `jwks` when those features are enabled). You can omit `users` from `data.models` or extend it with custom fields (such as a `role` column for RBAC), while core auth columns (`id`, `name`, `email`, `emailVerified`, `image`, `createdAt`, `updatedAt`, and `twoFactorEnabled` when MFA is enabled) remain managed by ROSS.
+When `authentication.enabled` is `true`, ROSS automatically injects and manages Better Auth's internal models (`users`, `sessions`, `accounts`, `verifications`, plus `apikeys`, `twoFactors`, and `jwks` when those features are enabled).
+
+You can omit `users` from `data.models` completely, or define `data.models.users` to **extend** it with your own custom fields, indexes, relations, and validation rules:
+
+```json
+{
+  "data": {
+    "models": {
+      "users": {
+        "fields": {
+          "role": { "type": "string", "nullable": false, "default": "member" },
+          "bio": { "type": "text", "nullable": true },
+          "organization_id": { "type": "integer", "nullable": true }
+        },
+        "indexes": {
+          "idx_users_org": { "fields": ["organization_id"], "unique": false }
+        },
+        "relations": {
+          "fk_users_org": {
+            "type": "belongsTo",
+            "model": "organizations",
+            "localField": "organization_id",
+            "foreignField": "id",
+            "onDelete": "setNull"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Rules when extending `users`:
+
+- **Do not redeclare core auth fields**: `id` (`string`), `name`, `email`, `emailVerified`, `image`, `createdAt`, `updatedAt` (and `twoFactorEnabled` when `mfa.enabled` is `true`) are managed by ROSS and cannot be overridden in `data.models.users.fields`.
+- **Foreign keys to `users`**: Because `users.id` is a `string`, any model relating to `users` (e.g. `posts.author_id`) should use `"type": "string"`.
+- **Generic CRUD routes**: `users` defaults to `"disableModelAPIs": true` when authentication is enabled so user records are not exposed via `/api/v1/users`. Set `"disableModelAPIs": false` on `users` if you explicitly want generic model routes generated (and configure `apis.model.v1.users.*` policies accordingly).
+- **Reserved auth models**: `sessions`, `accounts`, `verifications`, `apikeys`, `twoFactors`, and `jwks` cannot be defined or overridden in `data.models`.
 
 ## Supported Data Types
 
