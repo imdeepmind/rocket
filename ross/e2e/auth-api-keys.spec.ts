@@ -144,4 +144,143 @@ test.describe('API Key E2E', () => {
     expect(deleteRes.status()).toBe(200);
     expect((await deleteRes.json()).data.success).toBe(true);
   });
+
+  test('re-enables key, rejects deleted/invalid keys, accesses protected CRUD routes, and isolates across users', async () => {
+    const cfg = buildConfig('./e2e/.data/test-api-keys-crud-e2e.db');
+    cfg.apis = {
+      'model.v1.items.unknown.insert': {authorization: true},
+      'model.v1.items.unknown.getAll': {authorization: true},
+    };
+    server = await createE2EServer(cfg);
+
+    // User A registers and creates key
+    const regA = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'User A',
+        email: 'usera-key@example.com',
+        password: 'password123',
+      },
+    });
+    expect(regA.status()).toBe(200);
+    const tokenA = (await regA.json()).data.token as string;
+
+    const createA = await server.request.post('/api/auth/api-keys', {
+      headers: {authorization: `Bearer ${tokenA}`},
+      data: {name: 'Initial Key'},
+    });
+    expect(createA.status()).toBe(200);
+    const keyA = (await createA.json()).data as {id: string; key: string};
+
+    // Disable then re-enable with updated name
+    const disableRes = await server.request.patch(
+      `/api/auth/api-keys/${keyA.id}`,
+      {
+        headers: {authorization: `Bearer ${tokenA}`},
+        data: {name: 'Renamed Key', enabled: false},
+      },
+    );
+    expect(disableRes.status()).toBe(200);
+    expect(
+      (
+        await server.request.get('/api/auth/me', {
+          headers: {'x-api-key': keyA.key},
+        })
+      ).status(),
+    ).toBe(401);
+
+    const reenableRes = await server.request.patch(
+      `/api/auth/api-keys/${keyA.id}`,
+      {
+        headers: {authorization: `Bearer ${tokenA}`},
+        data: {name: 'Re-enabled Key', enabled: true},
+      },
+    );
+    expect(reenableRes.status()).toBe(200);
+
+    const getUpdated = await server.request.get(
+      `/api/auth/api-keys/${keyA.id}`,
+      {
+        headers: {authorization: `Bearer ${tokenA}`},
+      },
+    );
+    expect(getUpdated.status()).toBe(200);
+    const updatedBody = (await getUpdated.json()).data as {
+      name: string;
+      enabled: boolean;
+    };
+    expect(updatedBody.name).toBe('Re-enabled Key');
+    expect(updatedBody.enabled).toBe(true);
+
+    // Authenticate protected CRUD routes using x-api-key
+    const createItem = await server.request.post('/api/v1/items/', {
+      headers: {'x-api-key': keyA.key},
+      data: {title: 'Created with API Key'},
+    });
+    expect(createItem.status()).toBe(201);
+
+    const listItems = await server.request.get('/api/v1/items/', {
+      headers: {'x-api-key': keyA.key},
+    });
+    expect(listItems.status()).toBe(200);
+
+    // User B cannot get, update, or delete User A's API key
+    const regB = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'User B',
+        email: 'userb-key@example.com',
+        password: 'password123',
+      },
+    });
+    expect(regB.status()).toBe(200);
+    const tokenB = (await regB.json()).data.token as string;
+
+    expect(
+      (
+        await server.request.get(`/api/auth/api-keys/${keyA.id}`, {
+          headers: {authorization: `Bearer ${tokenB}`},
+        })
+      ).status(),
+    ).toBeGreaterThanOrEqual(400);
+
+    expect(
+      (
+        await server.request.patch(`/api/auth/api-keys/${keyA.id}`, {
+          headers: {authorization: `Bearer ${tokenB}`},
+          data: {name: 'Hijacked'},
+        })
+      ).status(),
+    ).toBeGreaterThanOrEqual(400);
+
+    expect(
+      (
+        await server.request.delete(`/api/auth/api-keys/${keyA.id}`, {
+          headers: {authorization: `Bearer ${tokenB}`},
+          data: {},
+        })
+      ).status(),
+    ).toBeGreaterThanOrEqual(400);
+
+    // Delete key -> x-api-key immediately returns 401; invalid key also returns 401
+    const delA = await server.request.delete(`/api/auth/api-keys/${keyA.id}`, {
+      headers: {authorization: `Bearer ${tokenA}`},
+      data: {},
+    });
+    expect(delA.status()).toBe(200);
+
+    expect(
+      (
+        await server.request.get('/api/auth/me', {
+          headers: {'x-api-key': keyA.key},
+        })
+      ).status(),
+    ).toBe(401);
+
+    expect(
+      (
+        await server.request.get('/api/auth/me', {
+          headers: {'x-api-key': 'e2e_invalid_key_12345'},
+        })
+      ).status(),
+    ).toBe(401);
+  });
 });

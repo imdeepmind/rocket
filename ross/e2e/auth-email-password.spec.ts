@@ -200,4 +200,117 @@ test.describe('Email/Password, OTP & Session E2E', () => {
     });
     expect(postLogoutMe.status()).toBe(401);
   });
+
+  test('blocks unverified login, supports resending verification OTP, and rejects invalid OTP', async () => {
+    server = await createE2EServer(
+      buildEmailOtpConfig('both', './e2e/.data/test-email-resend.db'),
+    );
+    const mailbox = attachMailbox(server.app);
+
+    const reg = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'Resend E2E',
+        email: 'resend-e2e@example.com',
+        password: 'password123',
+      },
+    });
+    expect(reg.status()).toBe(200);
+
+    // Unverified login blocked when requireEmailVerification is true
+    const unverifiedLogin = await server.request.post('/api/auth/login', {
+      data: {email: 'resend-e2e@example.com', password: 'password123'},
+    });
+    expect(unverifiedLogin.status()).toBe(403);
+
+    // Wrong OTP rejected
+    const badVerify = await server.request.post('/api/auth/verify-email', {
+      data: {email: 'resend-e2e@example.com', otp: '000000'},
+    });
+    expect(badVerify.status()).toBe(400);
+
+    // Resend verification OTP -> verify -> login succeeds
+    mailbox.clear();
+    const resendRes = await server.request.post('/api/auth/verify-email/send', {
+      data: {email: 'resend-e2e@example.com'},
+    });
+    expect(resendRes.status()).toBe(200);
+    const resentOtp = extractOtp(mailbox.last()!.body);
+
+    const verifyRes = await server.request.post('/api/auth/verify-email', {
+      data: {email: 'resend-e2e@example.com', otp: resentOtp},
+    });
+    expect(verifyRes.status()).toBe(200);
+
+    const loginRes = await server.request.post('/api/auth/login', {
+      data: {email: 'resend-e2e@example.com', password: 'password123'},
+    });
+    expect(loginRes.status()).toBe(200);
+  });
+
+  test('rejects duplicate registration, wrong login credentials, and password length violations', async () => {
+    server = await createE2EServer(
+      buildEmailOtpConfig('both', './e2e/.data/test-email-neg.db'),
+    );
+    const mailbox = attachMailbox(server.app);
+
+    // Too short password rejected
+    const shortPw = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'Short PW',
+        email: 'short@example.com',
+        password: 'short',
+      },
+    });
+    expect(shortPw.status()).toBe(400);
+
+    // Valid register + verify, then duplicate email rejected
+    const reg1 = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'Dup User',
+        email: 'dup@example.com',
+        password: 'password123',
+      },
+    });
+    expect(reg1.status()).toBe(200);
+    const otp = extractOtp(mailbox.last()!.body);
+    await server.request.post('/api/auth/verify-email', {
+      data: {email: 'dup@example.com', otp},
+    });
+
+    const regDup = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'Dup User 2',
+        email: 'dup@example.com',
+        password: 'other-password123',
+      },
+    });
+    if (regDup.status() === 200) {
+      // Anti-enumeration with requireEmailVerification: true — must not issue token or overwrite user
+      expect((await regDup.json()).data.token).toBeNull();
+    } else {
+      expect(regDup.status()).toBeGreaterThanOrEqual(400);
+    }
+
+    const dupOtherPw = await server.request.post('/api/auth/login', {
+      data: {email: 'dup@example.com', password: 'other-password123'},
+    });
+    expect(dupOtherPw.status()).toBe(401);
+
+    const origLogin = await server.request.post('/api/auth/login', {
+      data: {email: 'dup@example.com', password: 'password123'},
+    });
+    expect(origLogin.status()).toBe(200);
+    expect((await origLogin.json()).data.user.name).toBe('Dup User');
+
+    // Unknown email & wrong password rejected
+    const unknownLogin = await server.request.post('/api/auth/login', {
+      data: {email: 'nobody@example.com', password: 'password123'},
+    });
+    expect(unknownLogin.status()).toBe(401);
+
+    const wrongPwLogin = await server.request.post('/api/auth/login', {
+      data: {email: 'dup@example.com', password: 'wrong-password'},
+    });
+    expect(wrongPwLogin.status()).toBe(401);
+  });
 });

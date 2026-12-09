@@ -163,4 +163,195 @@ test.describe('Session Management & Profile E2E', () => {
     });
     expect(meAfterDelete.status()).toBe(401);
   });
+
+  test('revokes a specific session by token and revokes all sessions including current', async () => {
+    server = await createE2EServer(
+      buildConfig('./e2e/.data/test-sessions-revoke-e2e.db'),
+    );
+
+    const reg = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'Revoke E2E',
+        email: 'revoke-e2e@example.com',
+        password: 'password123',
+      },
+    });
+    expect(reg.status()).toBe(200);
+    const token1 = (await reg.json()).data.token as string;
+
+    const login2 = await server.request.post('/api/auth/login', {
+      data: {email: 'revoke-e2e@example.com', password: 'password123'},
+    });
+    const token2 = (await login2.json()).data.token as string;
+
+    const login3 = await server.request.post('/api/auth/login', {
+      data: {email: 'revoke-e2e@example.com', password: 'password123'},
+    });
+    const token3 = (await login3.json()).data.token as string;
+
+    // Revoke only session 2 by token
+    const revokeOne = await server.request.post('/api/auth/sessions/revoke', {
+      headers: {authorization: `Bearer ${token1}`},
+      data: {token: token2},
+    });
+    expect(revokeOne.status()).toBe(200);
+
+    expect(
+      (
+        await server.request.get('/api/auth/me', {
+          headers: {authorization: `Bearer ${token2}`},
+        })
+      ).status(),
+    ).toBe(401);
+    expect(
+      (
+        await server.request.get('/api/auth/me', {
+          headers: {authorization: `Bearer ${token3}`},
+        })
+      ).status(),
+    ).toBe(200);
+
+    // Revoke all sessions (including current token1)
+    const revokeAll = await server.request.post(
+      '/api/auth/sessions/revoke-all',
+      {
+        headers: {authorization: `Bearer ${token1}`},
+        data: {},
+      },
+    );
+    expect(revokeAll.status()).toBe(200);
+
+    expect(
+      (
+        await server.request.get('/api/auth/me', {
+          headers: {authorization: `Bearer ${token1}`},
+        })
+      ).status(),
+    ).toBe(401);
+    expect(
+      (
+        await server.request.get('/api/auth/me', {
+          headers: {authorization: `Bearer ${token3}`},
+        })
+      ).status(),
+    ).toBe(401);
+  });
+
+  test('supports custom user fields in data.models.users and blocks additional locked fields on PATCH /auth/me', async () => {
+    const cfg = buildConfig('./e2e/.data/test-custom-user-fields-e2e.db');
+    cfg.data!.models!.users = {
+      disableModelAPIs: false,
+      fields: {
+        bio: {
+          type: 'string',
+          nullable: true,
+          default: 'new-user',
+          apis: ['edit'],
+        },
+        company: {
+          type: 'string',
+          nullable: true,
+          default: 'Acme',
+          apis: ['edit'],
+        },
+      },
+    };
+    cfg.customEndpoints = {
+      userProfile: {
+        description: 'Read custom user fields',
+        method: 'GET',
+        path: '/user-profile',
+        handler: {
+          type: 'sql',
+          sql: "SELECT bio, company FROM users WHERE email = 'custom-fields@example.com';",
+        },
+      },
+    };
+    server = await createE2EServer(cfg);
+
+    const reg = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'Custom Fields E2E',
+        email: 'custom-fields@example.com',
+        password: 'password123',
+      },
+    });
+    expect(reg.status()).toBe(200);
+    const token = (await reg.json()).data.token as string;
+
+    // Verify custom user fields and defaults via custom SQL endpoint
+    const profileBefore = await server.request.get(
+      '/api/v1/custom-endpoints/user-profile',
+      {
+        headers: {authorization: `Bearer ${token}`},
+      },
+    );
+    expect(profileBefore.status()).toBe(200);
+    const rowsBefore = (await profileBefore.json()).data.data as Array<
+      Record<string, unknown>
+    >;
+    expect(rowsBefore[0].bio).toBe('new-user');
+    expect(rowsBefore[0].company).toBe('Acme');
+
+    // Update custom fields via generated users model edit routes
+    const patchCompanyRes = await server.request.patch(
+      '/api/v1/users/bio/new-user',
+      {
+        headers: {authorization: `Bearer ${token}`},
+        data: {company: 'Rocket'},
+      },
+    );
+    expect(patchCompanyRes.status()).toBe(200);
+
+    const patchBioRes = await server.request.patch(
+      '/api/v1/users/company/Rocket',
+      {
+        headers: {authorization: `Bearer ${token}`},
+        data: {bio: 'Backend engineer'},
+      },
+    );
+    expect(patchBioRes.status()).toBe(200);
+
+    const profileAfter = await server.request.get(
+      '/api/v1/custom-endpoints/user-profile',
+      {
+        headers: {authorization: `Bearer ${token}`},
+      },
+    );
+    expect(profileAfter.status()).toBe(200);
+    const rowsAfter = (await profileAfter.json()).data.data as Array<
+      Record<string, unknown>
+    >;
+    expect(rowsAfter[0].bio).toBe('Backend engineer');
+    expect(rowsAfter[0].company).toBe('Rocket');
+
+    // Update image via PATCH /auth/me and verify on GET /auth/me
+    const patchMeRes = await server.request.patch('/api/auth/me', {
+      headers: {authorization: `Bearer ${token}`},
+      data: {image: 'https://example.com/avatar.png'},
+    });
+    expect(patchMeRes.status()).toBe(200);
+
+    const meRes = await server.request.get('/api/auth/me', {
+      headers: {authorization: `Bearer ${token}`},
+    });
+    expect(meRes.status()).toBe(200);
+    expect((await meRes.json()).data.user.image).toBe(
+      'https://example.com/avatar.png',
+    );
+
+    // Locked system/auth fields must all be rejected
+    for (const payload of [
+      {email: 'hacked@example.com'},
+      {emailVerified: true},
+      {twoFactorEnabled: true},
+      {id: 'custom-id'},
+    ]) {
+      const blocked = await server.request.patch('/api/auth/me', {
+        headers: {authorization: `Bearer ${token}`},
+        data: payload,
+      });
+      expect(blocked.status()).toBe(400);
+    }
+  });
 });

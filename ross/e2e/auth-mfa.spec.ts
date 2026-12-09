@@ -201,4 +201,163 @@ test.describe('Two-Factor Authentication (MFA) E2E', () => {
     expect(disableRes.status()).toBe(200);
     expect((await disableRes.json()).data.status).toBe(true);
   });
+
+  test('supports totp/uri, backup-codes/generate, TOTP login, single-use backup codes, pre-2FA gating, and post-disable login', async () => {
+    server = await createE2EServer(
+      buildConfig('./e2e/.data/test-mfa-full-e2e.db'),
+    );
+
+    const reg = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'MFA Full E2E',
+        email: 'mfa-full-e2e@example.com',
+        password: 'password123',
+      },
+    });
+    expect(reg.status()).toBe(200);
+
+    // Wrong password on mfa/enable rejected
+    const badEnable = await server.request.post('/api/auth/mfa/enable', {
+      data: {password: 'wrong-password'},
+    });
+    expect(badEnable.status()).toBe(400);
+
+    // Enable MFA, reject bad TOTP, then verify valid TOTP
+    const enableRes = await server.request.post('/api/auth/mfa/enable', {
+      data: {password: 'password123'},
+    });
+    expect(enableRes.status()).toBe(200);
+    const {totpURI, backupCodes} = (await enableRes.json()).data as {
+      totpURI: string;
+      backupCodes: string[];
+    };
+
+    const badTotpSetup = await server.request.post(
+      '/api/auth/mfa/totp/verify',
+      {
+        data: {code: '000000'},
+      },
+    );
+    expect([400, 401]).toContain(badTotpSetup.status());
+
+    const okTotpSetup = await server.request.post('/api/auth/mfa/totp/verify', {
+      data: {code: generateTotpFromUri(totpURI)},
+    });
+    expect(okTotpSetup.status()).toBe(200);
+
+    // Retrieve TOTP URI (reject wrong password, succeed with valid password)
+    const badUri = await server.request.post('/api/auth/mfa/totp/uri', {
+      data: {password: 'wrong-password'},
+    });
+    expect(badUri.status()).toBe(400);
+
+    const okUri = await server.request.post('/api/auth/mfa/totp/uri', {
+      data: {password: 'password123'},
+    });
+    expect(okUri.status()).toBe(200);
+    const fetchedUri = (await okUri.json()).data.totpURI as string;
+    expect(fetchedUri.startsWith('otpauth://totp/')).toBe(true);
+
+    // Regenerate backup codes (invalidates old codes)
+    const regenRes = await server.request.post(
+      '/api/auth/mfa/backup-codes/generate',
+      {
+        data: {password: 'password123'},
+      },
+    );
+    expect(regenRes.status()).toBe(200);
+    const newBackupCodes = (await regenRes.json()).data.backupCodes as string[];
+    expect(newBackupCodes.length).toBeGreaterThan(0);
+
+    // Logout -> login -> pre-2FA /me returns 401 -> complete login with TOTP
+    await server.request.post('/api/auth/logout', {data: {}});
+    const loginTotp = await server.request.post('/api/auth/login', {
+      data: {email: 'mfa-full-e2e@example.com', password: 'password123'},
+    });
+    expect(loginTotp.status()).toBe(200);
+    expect((await loginTotp.json()).data.twoFactorRedirect).toBe(true);
+
+    expect((await server.request.get('/api/auth/me')).status()).toBe(401);
+
+    const badTotpLogin = await server.request.post(
+      '/api/auth/mfa/totp/verify',
+      {
+        data: {code: '000000'},
+      },
+    );
+    expect([400, 401]).toContain(badTotpLogin.status());
+
+    const okTotpLogin = await server.request.post('/api/auth/mfa/totp/verify', {
+      data: {code: generateTotpFromUri(fetchedUri)},
+    });
+    expect(okTotpLogin.status()).toBe(200);
+    expect((await server.request.get('/api/auth/me')).status()).toBe(200);
+
+    // Old backup code rejected; new backup code works once and cannot be reused
+    await server.request.post('/api/auth/logout', {data: {}});
+    await server.request.post('/api/auth/login', {
+      data: {email: 'mfa-full-e2e@example.com', password: 'password123'},
+    });
+
+    const oldBackupRes = await server.request.post(
+      '/api/auth/mfa/backup-codes/verify',
+      {
+        data: {code: backupCodes[0]},
+      },
+    );
+    expect([400, 401]).toContain(oldBackupRes.status());
+
+    const newBackup1 = await server.request.post(
+      '/api/auth/mfa/backup-codes/verify',
+      {
+        data: {code: newBackupCodes[0]},
+      },
+    );
+    expect(newBackup1.status()).toBe(200);
+
+    // Reusing newBackupCodes[0] on next login must fail
+    await server.request.post('/api/auth/logout', {data: {}});
+    await server.request.post('/api/auth/login', {
+      data: {email: 'mfa-full-e2e@example.com', password: 'password123'},
+    });
+
+    const reuseBackup = await server.request.post(
+      '/api/auth/mfa/backup-codes/verify',
+      {
+        data: {code: newBackupCodes[0]},
+      },
+    );
+    expect([400, 401]).toContain(reuseBackup.status());
+
+    const newBackup2 = await server.request.post(
+      '/api/auth/mfa/backup-codes/verify',
+      {
+        data: {code: newBackupCodes[1]},
+      },
+    );
+    expect(newBackup2.status()).toBe(200);
+
+    // Wrong password on mfa/disable rejected; valid password disables MFA -> direct login works
+    const badDisable = await server.request.post('/api/auth/mfa/disable', {
+      data: {password: 'wrong-password'},
+    });
+    expect(badDisable.status()).toBe(400);
+
+    const okDisable = await server.request.post('/api/auth/mfa/disable', {
+      data: {password: 'password123'},
+    });
+    expect(okDisable.status()).toBe(200);
+
+    await server.request.post('/api/auth/logout', {data: {}});
+    const directLogin = await server.request.post('/api/auth/login', {
+      data: {email: 'mfa-full-e2e@example.com', password: 'password123'},
+    });
+    expect(directLogin.status()).toBe(200);
+    const directBody = (await directLogin.json()).data as {
+      twoFactorRedirect?: boolean;
+      user?: {email: string};
+    };
+    expect(directBody.twoFactorRedirect).toBeFalsy();
+    expect(directBody.user?.email).toBe('mfa-full-e2e@example.com');
+  });
 });
