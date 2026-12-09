@@ -22,6 +22,7 @@ ross dev -c auth_email_password_config.json
 ## Quick Verification with curl
 
 ### 1. Register a user
+
 ```bash
 curl -s -X POST http://localhost:3000/api/auth/register \
   -H "Content-Type: application/json" \
@@ -29,6 +30,7 @@ curl -s -X POST http://localhost:3000/api/auth/register \
 ```
 
 ### 2. Log in and capture the Bearer token
+
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
@@ -37,6 +39,7 @@ TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login \
 ```
 
 ### 3. Inspect current user and call a protected route
+
 ```bash
 curl -s http://localhost:3000/api/auth/me \
   -H "Authorization: Bearer $TOKEN"
@@ -48,6 +51,7 @@ curl -s -X POST http://localhost:3000/api/v1/notes/ \
 ```
 
 ### 4. Log out
+
 ```bash
 curl -s -X POST http://localhost:3000/api/auth/logout \
   -H "Authorization: Bearer $TOKEN" \

@@ -5,7 +5,7 @@ A collection of runnable, self-contained examples demonstrating ROSS configurati
 ## Available Examples
 
 | # | Directory | Feature | Description | Key Config |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 01 | [`01-barebone/`](./01-barebone/) | **Minimal CRUD** | Zero-setup CRUD API with SQLite and automatic schema creation | `data.models` |
 | 02 | [`02-cors/`](./02-cors/) | **CORS** | Cross-Origin Resource Sharing with origin whitelisting, methods, headers, and preflights | `application.cors` |
 | 03 | [`03-healthcheck/`](./03-healthcheck/) | **Health Checks** | Built-in readiness and liveness probe verifying HTTP, database, and cache | `application.healthCheck` |
@@ -26,4 +26,3 @@ ross dev -c <config>.json
 ```
 
 All examples run out-of-the-box using local SQLite (`./database.db`) and in-memory caching — no external Redis, PostgreSQL, or network dependencies required.
-

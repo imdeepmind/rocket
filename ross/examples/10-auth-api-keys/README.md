@@ -21,6 +21,7 @@ ross dev -c auth_api_keys_config.json
 ## Quick Verification with curl
 
 ### 1. Register a user and get a session token
+
 ```bash
 SESSION_TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/register \
   -H "Content-Type: application/json" \
@@ -29,6 +30,7 @@ SESSION_TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/register \
 ```
 
 ### 2. Create an API key
+
 ```bash
 API_KEY_JSON=$(curl -s -X POST http://localhost:3000/api/auth/api-keys \
   -H "Authorization: Bearer $SESSION_TOKEN" \
@@ -40,6 +42,7 @@ KEY_ID=$(echo "$API_KEY_JSON" | node -e "const d = JSON.parse(require('fs').read
 ```
 
 ### 3. Authenticate with `x-api-key`
+
 ```bash
 curl -s http://localhost:3000/api/auth/me \
   -H "x-api-key: $API_KEY"
@@ -51,6 +54,7 @@ curl -s -X POST http://localhost:3000/api/v1/notes/ \
 ```
 
 ### 4. Disable or delete the key
+
 ```bash
 curl -s -X PATCH "http://localhost:3000/api/auth/api-keys/$KEY_ID" \
   -H "Authorization: Bearer $SESSION_TOKEN" \

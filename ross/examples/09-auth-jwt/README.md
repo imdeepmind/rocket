@@ -22,6 +22,7 @@ ross dev -c auth_jwt_config.json
 ## Quick Verification with curl
 
 ### 1. Register / log in to obtain a session token
+
 ```bash
 SESSION_TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/register \
   -H "Content-Type: application/json" \
@@ -30,6 +31,7 @@ SESSION_TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/register \
 ```
 
 ### 2. Exchange the session for a JWT
+
 ```bash
 JWT=$(curl -s http://localhost:3000/api/auth/token \
   -H "Authorization: Bearer $SESSION_TOKEN" \
@@ -37,11 +39,13 @@ JWT=$(curl -s http://localhost:3000/api/auth/token \
 ```
 
 ### 3. Inspect public JWKS
+
 ```bash
 curl -s http://localhost:3000/api/auth/jwks
 ```
 
 ### 4. Call protected routes using the JWT
+
 ```bash
 curl -s http://localhost:3000/api/auth/me \
   -H "Authorization: Bearer $JWT"
