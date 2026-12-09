@@ -56,7 +56,8 @@ ROSS is configuration-driven. Create a file named `ross.json` in your project ro
 ```json
 {
   "application": {
-    "name": "Task Manager API"
+    "name": "Task Manager API",
+    "baseURL": "http://localhost:3000"
   },
   "data": {
     "models": {

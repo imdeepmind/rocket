@@ -161,7 +161,7 @@ Calls to `DELETE /v2/posts/delete/id/:id` will return `404 Not Found`, while `DE
 
 :::warning[Auth User Model Protection on Variants]
 
-When authentication is enabled with an identity provider (`up-auth` or `sso`), all auto-generated CRUD routes for the auth user model (e.g. `model.v1.users.*`) are disabled by default (`enabled: false`).
+When authentication is enabled (`authentication.enabled: true`), all auto-generated CRUD routes for the `users` model (e.g. `model.v1.users.*`) are disabled by default (`enabled: false`).
 
 This protection extends to all variants. For instance, `model.admin.users.unknown.getAll` is disabled by default and must explicitly specify `"enabled": true` to be registered.
 
@@ -174,7 +174,8 @@ The following configuration demonstrates a complete setup featuring multi-versio
 ```json
 {
   "application": {
-    "name": "E-Commerce API"
+    "name": "E-Commerce API",
+    "baseURL": "https://api.example.com"
   },
   "data": {
     "models": {
@@ -205,28 +206,16 @@ The following configuration demonstrates a complete setup featuring multi-versio
   },
   "authentication": {
     "enabled": true,
-    "jwtSecret": "env:JWT_SECRET",
-    "userModel": {
-      "modelName": "users",
-      "idField": "id",
-      "providerField": "provider"
-    },
-    "providers": [
-      {
-        "type": "up-auth",
-        "config": {
-          "fields": {
-            "emailField": "email",
-            "passwordField": "password",
-            "isVerifiedField": "is_active"
-          }
-        }
+    "secret": "env:BETTER_AUTH_SECRET",
+    "delivery": "both",
+    "providers": {
+      "emailAndPassword": {
+        "enabled": true
       }
-    ]
+    }
   },
   "rbac": {
     "enabled": true,
-    "modelName": "users",
     "roleField": "role",
     "defaultRole": "customer",
     "roles": {

@@ -92,6 +92,7 @@ You can define custom magic variables globally in `application.magicVariables`. 
 {
   "application": {
     "name": "my-app",
+    "baseURL": "http://localhost:3000",
     "magicVariables": {
       "defaultOrg": "org_production_01",
       "defaultTenant": 1001,

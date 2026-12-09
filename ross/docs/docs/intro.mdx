@@ -38,11 +38,11 @@ See [Programmatic Usage](./programmatic.md).
 
 ## Barebone Example
 
-The smallest configuration that boots a working API needs only `application.name` and `data.models`:
+The smallest configuration that boots a working API needs only `application` (`name` and `baseURL`) and `data.models`:
 
 ```json title="ross.json"
 {
-  "application": { "name": "Barebone API" },
+  "application": { "name": "Barebone API", "baseURL": "http://localhost:3000" },
   "data": {
     "models": {
       "notes": {
