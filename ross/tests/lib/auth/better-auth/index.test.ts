@@ -100,7 +100,31 @@ describe('better-auth core bootstrap', () => {
     await app.close();
   });
 
-  it('falls back to default dev secret and localhost baseURL when unset', async () => {
+  it('throws when authentication is disabled or secret is missing', async () => {
+    const app = Fastify();
+    app.appConfig = buildAppConfig({
+      authentication: {enabled: false},
+    });
+    await app.register(databasePlugin);
+
+    expect(() => createAuth(app)).toThrow(
+      /createAuth requires authentication\.enabled=true/,
+    );
+    await app.close();
+
+    const missingSecretApp = Fastify();
+    missingSecretApp.appConfig = buildAppConfig({
+      authentication: {enabled: true} as ResolvedAppConfig['authentication'],
+    });
+    await missingSecretApp.register(databasePlugin);
+
+    expect(() => createAuth(missingSecretApp)).toThrow(
+      /createAuth requires authentication\.enabled=true/,
+    );
+    await missingSecretApp.close();
+  });
+
+  it('falls back to localhost baseURL when application.baseURL and BETTER_AUTH_URL are unset', async () => {
     delete process.env.BETTER_AUTH_URL;
     const app = Fastify();
     app.appConfig = buildAppConfig({
@@ -112,14 +136,10 @@ describe('better-auth core bootstrap', () => {
         database: pgConfig,
         cache: {engine: 'memory'},
       } as unknown as ResolvedAppConfig['infrastructure'],
-      authentication: {enabled: false},
     });
     await app.register(databasePlugin);
 
     const auth = createAuth(app);
-    expect(auth.options.secret).toBe(
-      'ross-dev-better-auth-secret-change-in-production',
-    );
     expect(auth.options.baseURL).toBe('http://localhost:3000');
 
     await app.close();

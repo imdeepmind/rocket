@@ -7,29 +7,23 @@ import {jwt} from 'better-auth/plugins/jwt';
 import {twoFactor} from 'better-auth/plugins/two-factor';
 import {FastifyInstance} from 'fastify';
 
+import {
+  OtpEmailTemplateInput,
+  OtpEmailType,
+  renderOtpEmail,
+} from '@/lib/email/templates';
+
 import {DBEngine} from '@/interfaces/config';
 
 import {parseDuration} from '@/utils/duration';
 
-const DEFAULT_DEV_SECRET = 'ross-dev-better-auth-secret-change-in-production';
-
 async function sendOtpEmail(
   fastify: FastifyInstance,
   email: string,
-  subject: string,
-  otp: string,
-  label: string,
+  input: OtpEmailTemplateInput,
 ): Promise<void> {
-  if (!fastify.communicate) {
-    fastify.log.warn(
-      {email, label},
-      'Skipping OTP email delivery because integrations.email is not configured',
-    );
-    return;
-  }
-  const body = `Your ${label} code is: ${otp}`;
-  const htmlBody = `<p>Your ${label} code is: <strong>${otp}</strong></p>`;
-  await fastify.communicate.sendEmail(email, subject, htmlBody, body);
+  const {subject, html, text} = renderOtpEmail(input);
+  await fastify.communicate.sendEmail(email, subject, html, text);
 }
 
 /**
@@ -55,83 +49,80 @@ export function createAuth(fastify: FastifyInstance) {
   const {authentication} = fastify.appConfig;
   const {engine} = fastify.appConfig.infrastructure.database;
 
-  const secret =
-    authentication.enabled && authentication.secret
-      ? authentication.secret
-      : DEFAULT_DEV_SECRET;
+  if (!authentication.enabled || !authentication.secret) {
+    throw new Error(
+      'createAuth requires authentication.enabled=true and a configured authentication.secret',
+    );
+  }
+
+  const secret = authentication.secret;
   const baseURL =
     fastify.appConfig.application.baseURL ||
     process.env.BETTER_AUTH_URL ||
     'http://localhost:3000';
-  const trustedOrigins = authentication.enabled
-    ? authentication.trustedOrigins
-    : undefined;
+  const trustedOrigins = authentication.trustedOrigins;
   const roleField = fastify.appConfig.rbac?.enabled
     ? fastify.appConfig.rbac.roleField
     : undefined;
 
-  const emailAndPasswordConfig = authentication.enabled
-    ? authentication.providers?.emailAndPassword
-    : undefined;
+  const emailAndPasswordConfig = authentication.providers?.emailAndPassword;
   const includeBearer =
-    !authentication.enabled ||
-    authentication.delivery === 'bearer' ||
-    authentication.delivery === 'both';
+    authentication.delivery === 'bearer' || authentication.delivery === 'both';
 
-  const mfaConfig = authentication.enabled ? authentication.mfa : undefined;
-  const apiKeyConfig = authentication.enabled
-    ? authentication.apiKey
-    : undefined;
-  const jwtConfig = authentication.enabled ? authentication.jwt : undefined;
+  const mfaConfig = authentication.mfa;
+  const apiKeyConfig = authentication.apiKey;
+  const jwtConfig = authentication.jwt;
   const normalizedBaseURL = baseURL.replace(/\/+$/, '');
   const appName = fastify.appConfig.application.name;
 
   const plugins = [
     ...(includeBearer ? [bearer()] : []),
     ...(emailAndPasswordConfig?.enabled
-      ? [
-          emailOTP({
-            overrideDefaultEmailVerification: true,
-            sendVerificationOnSignUp: true,
-            changeEmail: {
-              enabled: true,
-            },
-            expiresIn: Math.floor(
-              parseDuration(emailAndPasswordConfig.otpExpiresIn ?? '5m') / 1000,
-            ),
-            sendVerificationOTP: async ({email, otp, type}) => {
-              await sendOtpEmail(
-                fastify,
-                email,
-                `${appName}: Your verification code`,
-                otp,
-                `${type} verification`,
-              );
-            },
-          }),
-        ]
+      ? (() => {
+          const otpExpiresIn = emailAndPasswordConfig.otpExpiresIn ?? '5m';
+          return [
+            emailOTP({
+              overrideDefaultEmailVerification: true,
+              sendVerificationOnSignUp: true,
+              changeEmail: {
+                enabled: true,
+              },
+              expiresIn: Math.floor(parseDuration(otpExpiresIn) / 1000),
+              sendVerificationOTP: async ({email, otp, type}) => {
+                await sendOtpEmail(fastify, email, {
+                  type: type as OtpEmailType,
+                  appName,
+                  otp,
+                  expiresIn: otpExpiresIn,
+                });
+              },
+            }),
+          ];
+        })()
       : []),
     ...(mfaConfig?.enabled
-      ? [
-          twoFactor({
-            issuer: mfaConfig.issuer ?? appName,
-            otpOptions: {
-              period: Math.max(
-                1,
-                Math.round(parseDuration(mfaConfig.otpPeriod ?? '5m') / 60_000),
-              ),
-              sendOTP: async ({user, otp}) => {
-                await sendOtpEmail(
-                  fastify,
-                  user.email,
-                  `${appName}: Your two-factor authentication code`,
-                  otp,
-                  'two-factor authentication',
-                );
+      ? (() => {
+          const otpPeriod = mfaConfig.otpPeriod ?? '5m';
+          return [
+            twoFactor({
+              issuer: mfaConfig.issuer ?? appName,
+              otpOptions: {
+                period: Math.max(
+                  1,
+                  Math.round(parseDuration(otpPeriod) / 60_000),
+                ),
+                sendOTP: async ({user, otp}) => {
+                  await sendOtpEmail(fastify, user.email, {
+                    type: 'mfa-otp',
+                    appName,
+                    otp,
+                    expiresIn: otpPeriod,
+                  });
+                },
               },
-            },
-          }),
-        ]
+            }),
+          ];
+        })()
       : []),
     ...(apiKeyConfig?.enabled
       ? [
@@ -196,10 +187,9 @@ export function createAuth(fastify: FastifyInstance) {
       : []),
   ];
 
-  const socialEntries =
-    authentication.enabled && authentication.providers?.social
-      ? Object.entries(authentication.providers.social)
-      : [];
+  const socialEntries = authentication.providers?.social
+    ? Object.entries(authentication.providers.social)
+    : [];
   const socialProviders =
     socialEntries.length > 0
       ? (Object.fromEntries(
@@ -217,9 +207,7 @@ export function createAuth(fastify: FastifyInstance) {
         ) as BetterAuthOptions['socialProviders'])
       : undefined;
 
-  const cookieConfig = authentication.enabled
-    ? authentication.session?.cookie
-    : undefined;
+  const cookieConfig = authentication.session?.cookie;
 
   return betterAuth({
     appName,

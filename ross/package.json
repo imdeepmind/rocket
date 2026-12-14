@@ -26,7 +26,7 @@
     "lint:check": "gts lint",
     "lint:write": "gts fix",
     "clean": "gts clean",
-    "compile": "tsc && tsc-alias",
+    "compile": "tsc && tsc-alias && node -e \"const fs=require('fs');fs.cpSync('src/lib/email/templates','build/src/lib/email/templates',{recursive:true,filter:s=>!s.endsWith('.ts')})\"",
     "dev": "tsx watch ./src/main.ts",
     "pretest": "npm run compile",
     "posttest": "npm run lint:check",

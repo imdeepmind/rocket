@@ -189,7 +189,7 @@ export async function introspectRenameCandidates(
     const existingTables = await fetchExistingTables(query, engine, dbUrl);
     const configuredTables = new Set([
       ...Object.keys(models),
-      '__drizzle_migrations',
+      '_ross_migrations',
     ]);
     const deletedTables = existingTables.filter(t => !configuredTables.has(t));
 

@@ -66,15 +66,19 @@ describe('migrateDatabase (real sqlite)', () => {
     }
   });
 
-  it('handles rename_or_create and confirm_data_loss via --hints and --force', async () => {
+  it('handles column rename_or_create and confirm_data_loss via --hints and --force while preserving unmanaged tables', async () => {
     const tmpDir = fs.mkdtempSync(
       path.join(os.tmpdir(), 'ross-migrate-hints-'),
     );
     const dbPath = path.join(tmpDir, 'test.db');
 
     const seedDb = new Database(dbPath);
-    seedDb.exec('CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT);');
-    seedDb.exec("INSERT INTO posts (id, title) VALUES (1, 'hello');");
+    seedDb.exec('CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT);');
+    seedDb.exec("INSERT INTO notes (id, title) VALUES (1, 'hello');");
+    seedDb.exec(
+      'CREATE TABLE external_table (id INTEGER PRIMARY KEY, v TEXT);',
+    );
+    seedDb.exec("INSERT INTO external_table (id, v) VALUES (1, 'keep');");
     seedDb.close();
 
     try {
@@ -96,7 +100,7 @@ describe('migrateDatabase (real sqlite)', () => {
               timestamps: false,
               fields: {
                 id: {type: 'integer', primaryKey: true, autoIncrement: true},
-                title: {type: 'string', nullable: true},
+                heading: {type: 'string', nullable: true},
               },
             }),
           },
@@ -109,30 +113,34 @@ describe('migrateDatabase (real sqlite)', () => {
         migrateDatabase(config, {interactive: false}),
       ).rejects.toThrow(/--hints|--force/);
 
-      // 2. Explicit rename hint preserves data in renamed table
+      // 2. Explicit column rename hint preserves data in renamed column
       await migrateDatabase(config, {
         interactive: false,
         hints: [
           {
             type: 'rename',
-            kind: 'table',
-            from: ['public', 'posts'],
-            to: ['public', 'notes'],
+            kind: 'column',
+            from: ['public', 'notes', 'title'],
+            to: ['public', 'notes', 'heading'],
           },
         ],
       });
 
       const afterRename = new Database(dbPath);
-      const rows = afterRename.prepare('SELECT id, title FROM notes').all();
+      const rows = afterRename.prepare('SELECT id, heading FROM notes').all();
+      const externalRows = afterRename
+        .prepare('SELECT id, v FROM external_table')
+        .all();
       afterRename.close();
-      expect(rows).toEqual([{id: 1, title: 'hello'}]);
+      expect(rows).toEqual([{id: 1, heading: 'hello'}]);
+      expect(externalRows).toEqual([{id: 1, v: 'keep'}]);
 
-      // 3. Force mode auto-resolves new table + non-empty dropped table
+      // 3. Force mode auto-resolves dropping non-empty column while keeping external_table intact
       const config2 = {
         ...config,
         data: {
           models: {
-            articles: resolveModel({
+            notes: resolveModel({
               timestamps: false,
               fields: {
                 id: {type: 'integer', primaryKey: true, autoIncrement: true},
@@ -145,13 +153,11 @@ describe('migrateDatabase (real sqlite)', () => {
       await migrateDatabase(config2, {interactive: false, force: true});
 
       const afterForce = new Database(dbPath);
-      const tables = afterForce
-        .prepare(
-          "SELECT name FROM sqlite_master WHERE type='table' AND name='articles'",
-        )
+      const externalAfterForce = afterForce
+        .prepare('SELECT id, v FROM external_table')
         .all();
       afterForce.close();
-      expect(tables).toHaveLength(1);
+      expect(externalAfterForce).toEqual([{id: 1, v: 'keep'}]);
     } finally {
       fs.rmSync(tmpDir, {recursive: true, force: true});
     }

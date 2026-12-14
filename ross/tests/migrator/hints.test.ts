@@ -102,7 +102,7 @@ describe('migrator hints helpers', () => {
   });
 
   it('introspectRenameCandidates returns deleted tables for sqlite', async () => {
-    const query = async () => [{name: 'posts'}, {name: '__drizzle_migrations'}];
+    const query = async () => [{name: 'posts'}, {name: '_ross_migrations'}];
     const models = {
       notes: resolveModel({
         timestamps: false,

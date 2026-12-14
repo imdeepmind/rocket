@@ -73,24 +73,31 @@ function createTableQueryFn(
 
 async function runPushWithHints(
   schemaImports: Record<string, unknown>,
+  managedTables: string[],
   engine: DBEngine,
   dbUrl: string,
   dbBuilder: unknown,
   hints: HintRecord[],
 ): Promise<() => Promise<void>> {
   const hintOpts = hints.length > 0 ? {hints} : undefined;
+  const managedTableSet = new Set(managedTables);
+  const migrationsConfig = {table: '_ross_migrations'};
 
   if (engine === 'postgres') {
     const pgDb = dbBuilder as unknown as NodePgDatabase<Record<string, never>>;
-    const {apply} = hintOpts
-      ? await pushPostgresSchema(
-          schemaImports,
-          pgDb,
-          undefined,
-          undefined,
-          hintOpts as never,
-        )
-      : await pushPostgresSchema(schemaImports, pgDb);
+    const entitiesConfig = {
+      tables: managedTables.length > 0 ? managedTables : ['__ross_none__'],
+      schemas: ['public'],
+      extensions: [],
+      entities: undefined,
+    };
+    const {apply} = await pushPostgresSchema(
+      schemaImports,
+      pgDb,
+      entitiesConfig,
+      {schema: 'public', ...migrationsConfig},
+      hintOpts as never,
+    );
     return apply;
   }
 
@@ -100,7 +107,15 @@ async function runPushWithHints(
     const mysqlClient = {
       query: async <T = unknown>(sql: string, params?: unknown[]) => {
         const [rows] = await pool.query(sql, params ?? []);
-        return rows as T[];
+        const typedRows = rows as Array<Record<string, unknown>>;
+        if (sql.includes('INFORMATION_SCHEMA.TABLES')) {
+          return typedRows.filter(
+            row =>
+              typeof row.TABLE_NAME === 'string' &&
+              managedTableSet.has(row.TABLE_NAME),
+          ) as T[];
+        }
+        return typedRows as T[];
       },
     };
     const {apply} = hintOpts
@@ -108,17 +123,32 @@ async function runPushWithHints(
           schemaImports,
           mysqlClient,
           database,
-          undefined,
+          migrationsConfig,
           hintOpts as never,
         )
-      : await pushMysqlSchema(schemaImports, mysqlClient, database);
+      : await pushMysqlSchema(
+          schemaImports,
+          mysqlClient,
+          database,
+          migrationsConfig,
+        );
     return apply;
   }
 
   const sqlite = (dbBuilder as unknown as {$client: Database.Database}).$client;
   const sqliteClient = {
-    query: async <T = unknown>(sql: string, params?: unknown[]) =>
-      sqlite.prepare(sql).all(...(params ?? [])) as T[],
+    query: async <T = unknown>(sql: string, params?: unknown[]) => {
+      const rows = sqlite.prepare(sql).all(...(params ?? [])) as Array<
+        Record<string, unknown>
+      >;
+      if (sql.includes('sqlite_master')) {
+        return rows.filter(
+          row =>
+            typeof row.table === 'string' && managedTableSet.has(row.table),
+        ) as T[];
+      }
+      return rows as T[];
+    },
     run: async (sql: string) => {
       sqlite.exec(sql);
     },
@@ -132,10 +162,10 @@ async function runPushWithHints(
     ? await pushSqliteSchema(
         schemaImports,
         sqliteClient,
-        undefined,
+        migrationsConfig,
         hintOpts as never,
       )
-    : await pushSqliteSchema(schemaImports, sqliteClient);
+    : await pushSqliteSchema(schemaImports, sqliteClient, migrationsConfig);
   return apply;
 }
 
@@ -163,6 +193,7 @@ async function pushDatabaseSchema(
       try {
         const apply = await runPushWithHints(
           schema.imports,
+          Object.keys(models),
           engine,
           dbUrl,
           db.builder,

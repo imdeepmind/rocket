@@ -6,38 +6,14 @@ import mysql from 'mysql2/promise';
 import {Pool} from 'pg';
 
 import migrateDatabase from '@/migrator';
-import {
-  discoverMigrations,
-  validateMigrations,
-} from '@/migrator/custom/discovery';
-import {runCustomMigrations} from '@/migrator/custom/runner';
 
 import {resolveAndValidateConfig} from '@/lib/config/pipeline';
 import {createDatabaseClient} from '@/lib/database/client';
 
-import {AppConfigInput, DBEngine, ResolvedAppConfig} from '@/interfaces/config';
+import {AppConfigInput, DBEngine} from '@/interfaces/config';
 
 import {DEFAULT_TEST_MYSQL_URL, DEFAULT_TEST_PG_URL} from './helpers/constants';
 import {createE2EServer, E2EServer} from './helpers/server';
-
-async function reRunCustomMigrations(config: ResolvedAppConfig): Promise<void> {
-  const migrationsConfig = config.infrastructure.database.migrations;
-  if (!migrationsConfig?.directory) {
-    return;
-  }
-  const discovered = discoverMigrations({
-    migrationsDir: migrationsConfig.directory,
-    engine: config.infrastructure.database.engine,
-    dangerouslyAllowDDL: migrationsConfig.dangerouslyAllowDDL,
-  });
-  validateMigrations(discovered, migrationsConfig.dangerouslyAllowDDL);
-  await runCustomMigrations({
-    migrations: discovered,
-    engine: config.infrastructure.database.engine,
-    connectionUrl: config.infrastructure.database.connection.url,
-    dangerouslyAllowDDL: migrationsConfig.dangerouslyAllowDDL,
-  });
-}
 
 function createTempMigrationDir(): {
   dir: string;
@@ -245,7 +221,7 @@ test.describe('SQLite Custom Migrations', () => {
       server = await createE2EServer(config, {dangerouslyAllowDdl: true});
 
       // Second migration run on active database: 001_seed is skipped, 002_ddl re-executes idempotently
-      await reRunCustomMigrations(server.app.appConfig);
+      await migrateDatabase(server.app.appConfig);
 
       const res = await server.request.get('/api/v1/articles/');
       expect(res.status()).toBe(200);
@@ -290,7 +266,7 @@ test.describe('SQLite Custom Migrations', () => {
       );
 
       // Second run must fail with checksum mismatch
-      await expect(reRunCustomMigrations(resolvedConfig)).rejects.toThrow(
+      await expect(migrateDatabase(resolvedConfig)).rejects.toThrow(
         /Migration "001_seed\.sql" has been executed previously with a different checksum\. Altering executed migrations is not allowed\./i,
       );
     } finally {
@@ -422,11 +398,7 @@ test.describe.serial('PostgreSQL Custom Migrations', () => {
 
     let server: E2EServer | undefined;
     try {
-      server = await createE2EServer(config, {
-        migrateHints: [
-          {type: 'create', kind: 'table', entity: ['public', tableName]},
-        ],
-      });
+      server = await createE2EServer(config);
 
       const res = await server.request.get(`/api/v1/${tableName}/`);
       expect(res.status()).toBe(200);
@@ -466,13 +438,7 @@ test.describe.serial('PostgreSQL Custom Migrations', () => {
     );
 
     try {
-      await expect(
-        createE2EServer(config, {
-          migrateHints: [
-            {type: 'create', kind: 'table', entity: ['public', tableName]},
-          ],
-        }),
-      ).rejects.toThrow(
+      await expect(createE2EServer(config)).rejects.toThrow(
         /contains non-DML\/DDL statements.*Use --dangerously-allow-ddl/i,
       );
     } finally {
@@ -505,9 +471,6 @@ test.describe.serial('PostgreSQL Custom Migrations', () => {
     try {
       server = await createE2EServer(config, {
         dangerouslyAllowDdl: true,
-        migrateHints: [
-          {type: 'create', kind: 'table', entity: ['public', tableName]},
-        ],
       });
 
       const res = await server.request.get(`/api/v1/${tableName}/`);
@@ -563,11 +526,7 @@ test.describe.serial('PostgreSQL Custom Migrations', () => {
 
     let server: E2EServer | undefined;
     try {
-      server = await createE2EServer(config, {
-        migrateHints: [
-          {type: 'create', kind: 'table', entity: ['public', tableName]},
-        ],
-      });
+      server = await createE2EServer(config);
 
       const res = await server.request.get(`/api/v1/${tableName}/`);
       expect(res.status()).toBe(200);
@@ -625,11 +584,7 @@ test.describe.serial('MySQL Custom Migrations', () => {
 
     let server: E2EServer | undefined;
     try {
-      server = await createE2EServer(config, {
-        migrateHints: [
-          {type: 'create', kind: 'table', entity: ['public', tableName]},
-        ],
-      });
+      server = await createE2EServer(config);
 
       const res = await server.request.get(`/api/v1/${tableName}/`);
       expect(res.status()).toBe(200);
@@ -671,13 +626,7 @@ test.describe.serial('MySQL Custom Migrations', () => {
     );
 
     try {
-      await expect(
-        createE2EServer(config, {
-          migrateHints: [
-            {type: 'create', kind: 'table', entity: ['public', tableName]},
-          ],
-        }),
-      ).rejects.toThrow(
+      await expect(createE2EServer(config)).rejects.toThrow(
         /contains non-DML\/DDL statements.*Use --dangerously-allow-ddl/i,
       );
     } finally {
@@ -712,9 +661,6 @@ test.describe.serial('MySQL Custom Migrations', () => {
     try {
       server = await createE2EServer(config, {
         dangerouslyAllowDdl: true,
-        migrateHints: [
-          {type: 'create', kind: 'table', entity: ['public', tableName]},
-        ],
       });
 
       const res = await server.request.get(`/api/v1/${tableName}/`);
@@ -777,11 +723,7 @@ test.describe.serial('MySQL Custom Migrations', () => {
 
     let server: E2EServer | undefined;
     try {
-      server = await createE2EServer(config, {
-        migrateHints: [
-          {type: 'create', kind: 'table', entity: ['public', tableName]},
-        ],
-      });
+      server = await createE2EServer(config);
 
       const res = await server.request.get(`/api/v1/${tableName}/`);
       expect(res.status()).toBe(200);

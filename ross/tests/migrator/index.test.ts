@@ -180,6 +180,15 @@ describe('migrateDatabase', () => {
     expect(rows).toEqual([{id: 1}]);
     expect(mysqlQueryMock).toHaveBeenCalledWith('SHOW TABLES', []);
 
+    mysqlQueryMock.mockResolvedValueOnce([
+      [{TABLE_NAME: 'items'}, {TABLE_NAME: '_ross_migrations'}],
+      [],
+    ]);
+    const filteredMysqlRows = await mysqlAdapter.query(
+      'SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES',
+    );
+    expect(filteredMysqlRows).toEqual([{TABLE_NAME: 'items'}]);
+
     expect(applyMock).toHaveBeenCalledTimes(1);
     expect(mysqlEndMock).toHaveBeenCalledTimes(1);
   });
@@ -194,6 +203,7 @@ describe('migrateDatabase', () => {
       expect.any(Object),
       expect.any(Object),
       '',
+      {table: '_ross_migrations'},
     );
   });
 
@@ -218,6 +228,15 @@ describe('migrateDatabase', () => {
     sqliteAllMock.mockReturnValueOnce([{name: 'notes'}]);
     const rows = await sqliteAdapter.query('PRAGMA table_info("notes")');
     expect(rows).toEqual([{name: 'notes'}]);
+
+    sqliteAllMock.mockReturnValueOnce([
+      {table: 'notes'},
+      {table: '_ross_migrations'},
+    ]);
+    const filteredSqliteRows = await sqliteAdapter.query(
+      'SELECT m.name as "table" FROM sqlite_master AS m',
+    );
+    expect(filteredSqliteRows).toEqual([{table: 'notes'}]);
 
     await sqliteAdapter.run('CREATE TABLE t (id INTEGER)');
     expect(sqliteExecMock).toHaveBeenCalledWith('CREATE TABLE t (id INTEGER)');
