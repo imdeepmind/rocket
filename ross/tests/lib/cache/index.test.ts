@@ -15,6 +15,8 @@ describe('createCache', () => {
   const cache = {
     get: vi.fn(),
     set: vi.fn(),
+    getAndDelete: vi.fn(),
+    increment: vi.fn(),
     delete: vi.fn(),
     has: vi.fn(),
     clear: vi.fn(),

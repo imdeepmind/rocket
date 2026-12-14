@@ -94,7 +94,7 @@ describe('Swagger Plugin', () => {
       },
       apiKey: {enabled: false},
       mfa: {enabled: false, otpPeriod: '5m'},
-      rateLimit: {enabled: false, window: 60, max: 100},
+      rateLimit: {enabled: false, window: '1m', max: 100},
     };
     await app.register(swaggerPlugin);
     await app.ready();
@@ -143,7 +143,7 @@ describe('Swagger Plugin', () => {
       },
       apiKey: {enabled: true},
       mfa: {enabled: false, otpPeriod: '5m'},
-      rateLimit: {enabled: false, window: 60, max: 100},
+      rateLimit: {enabled: false, window: '1m', max: 100},
     };
     await app.register(swaggerPlugin);
     await app.ready();

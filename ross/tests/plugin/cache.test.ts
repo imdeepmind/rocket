@@ -16,6 +16,8 @@ function createCacheMock(): ICache {
   return {
     get: vi.fn().mockResolvedValue(null),
     set: vi.fn().mockResolvedValue(undefined),
+    getAndDelete: vi.fn().mockResolvedValue(null),
+    increment: vi.fn().mockResolvedValue(1),
     delete: vi.fn().mockResolvedValue(undefined),
     has: vi.fn().mockResolvedValue(false),
     clear: vi.fn().mockResolvedValue(undefined),

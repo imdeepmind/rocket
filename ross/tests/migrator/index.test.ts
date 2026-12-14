@@ -286,7 +286,7 @@ describe('migrateDatabase', () => {
         },
         apiKey: {enabled: true},
         mfa: {enabled: true, otpPeriod: '5m'},
-        rateLimit: {enabled: false, window: 60, max: 100},
+        rateLimit: {enabled: false, window: '1m', max: 100},
       };
 
       const {buildInjectedAuthModels} =

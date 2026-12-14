@@ -17,6 +17,8 @@ import {DBEngine} from '@/interfaces/config';
 
 import {parseDuration} from '@/utils/duration';
 
+import {createSecondaryStorage} from './secondary-storage';
+
 async function sendOtpEmail(
   fastify: FastifyInstance,
   email: string,
@@ -207,7 +209,37 @@ export function createAuth(fastify: FastifyInstance) {
         ) as BetterAuthOptions['socialProviders'])
       : undefined;
 
-  const cookieConfig = authentication.session?.cookie;
+  const sessionConfig = authentication.session;
+  const cookieConfig = sessionConfig?.cookie;
+  const useSecondaryStorage =
+    sessionConfig?.storeInDatabase === false && Boolean(fastify.cache);
+
+  const sessionOptions = {
+    ...(sessionConfig?.expiresIn
+      ? {expiresIn: Math.floor(parseDuration(sessionConfig.expiresIn) / 1000)}
+      : {}),
+    ...(sessionConfig?.updateAge
+      ? {updateAge: Math.floor(parseDuration(sessionConfig.updateAge) / 1000)}
+      : {}),
+    ...(sessionConfig?.storeInDatabase === false
+      ? {storeSessionInDatabase: false}
+      : {}),
+  };
+
+  const rateLimitConfig = authentication.rateLimit;
+  const rateLimitOptions = rateLimitConfig
+    ? {
+        ...(rateLimitConfig.enabled !== undefined
+          ? {enabled: rateLimitConfig.enabled}
+          : {}),
+        ...(rateLimitConfig.window !== undefined
+          ? {window: Math.floor(parseDuration(rateLimitConfig.window) / 1000)}
+          : {}),
+        ...(rateLimitConfig.max !== undefined
+          ? {max: rateLimitConfig.max}
+          : {}),
+      }
+    : undefined;
 
   return betterAuth({
     appName,
@@ -215,6 +247,15 @@ export function createAuth(fastify: FastifyInstance) {
     baseURL,
     ...(trustedOrigins && trustedOrigins.length > 0 ? {trustedOrigins} : {}),
     ...(socialProviders ? {socialProviders} : {}),
+    ...(useSecondaryStorage
+      ? {secondaryStorage: createSecondaryStorage(fastify.cache)}
+      : {}),
+    ...(Object.keys(sessionOptions).length > 0
+      ? {session: sessionOptions}
+      : {}),
+    ...(rateLimitOptions && Object.keys(rateLimitOptions).length > 0
+      ? {rateLimit: rateLimitOptions}
+      : {}),
     ...(cookieConfig
       ? {
           advanced: {

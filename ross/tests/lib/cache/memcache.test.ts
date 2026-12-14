@@ -181,4 +181,27 @@ describe('createMemcacheCache', () => {
     await expect(cache.close()).resolves.toBeUndefined();
     expect(clientMock.quit).toHaveBeenCalledTimes(1);
   });
+
+  it('supports getAndDelete and fixed-window increment', async () => {
+    const cache = createMemcacheCache(config, {logger});
+    clientMock.get
+      .mockResolvedValueOnce({value: Buffer.from('"secret"'), flags: null})
+      .mockResolvedValueOnce({value: null, flags: null});
+
+    expect(await cache.getAndDelete('one-time')).toBe('secret');
+    expect(clientMock.delete).toHaveBeenCalledWith('one-time');
+    expect(await cache.getAndDelete('one-time')).toBeNull();
+
+    const future = Date.now() + 30_000;
+    clientMock.get
+      .mockResolvedValueOnce({value: null, flags: null})
+      .mockResolvedValueOnce({
+        value: Buffer.from(JSON.stringify({count: 1, expiresAt: future})),
+        flags: null,
+      });
+
+    expect(await cache.increment('rl:key', 30)).toBe(1);
+    expect(await cache.increment('rl:key', 30)).toBe(2);
+    expect(clientMock.set).toHaveBeenCalledTimes(2);
+  });
 });

@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 import {APIError} from 'better-auth/api';
-import Fastify, {FastifyReply, FastifyRequest} from 'fastify';
+import Fastify, {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import migrateDatabase from '@/migrator/index';
@@ -20,13 +20,17 @@ import {
 import {
   applyAuthHeaders,
   AUTH_OPENAPI_TAG,
+  buildAuthPreValidation,
   buildAuthRouteSchema,
   mapAuthError,
   requireSession,
+  resolveAuthRouteTarget,
   sendAuthError,
   sendAuthRedirect,
   toAuthHeaders,
 } from '@/routes/auth/_shared';
+
+import {ResolvedAppConfig} from '@/interfaces/config';
 
 import {betterAuthConfig} from '@tests/helpers/auth-config';
 
@@ -444,6 +448,81 @@ describe('Auth Route Shared Helpers', () => {
       expect(unauthMeRes.json().code).toBe(401);
 
       await app.close();
+    });
+  });
+
+  describe('buildAuthPreValidation rateLimit', () => {
+    it('enforces authentication.rateLimit via app.cache.increment and returns 429 when exceeded', async () => {
+      const increment = vi
+        .fn()
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(1);
+      const mockApp = {
+        cache: {increment},
+        buildResponse: (code: number, message: string, data: unknown) => ({
+          code,
+          message,
+          data,
+        }),
+      } as unknown as FastifyInstance;
+
+      const cfg = {
+        application: {},
+        apiVariants: {},
+        authentication: {
+          enabled: true,
+          secret: 'test-better-auth-secret-minimum-32-chars!!',
+          rateLimit: {enabled: true, window: '1m', max: 1},
+        },
+        apis: {},
+      } as unknown as ResolvedAppConfig;
+      const {policy} = resolveAuthRouteTarget(cfg, 'login');
+
+      const hook = buildAuthPreValidation(
+        mockApp,
+        cfg,
+        policy,
+        undefined,
+        'login',
+      );
+      expect(hook).toBeDefined();
+
+      const req = {ip: '127.0.0.1', url: '/api/auth/login'} as FastifyRequest;
+      const mock1 = createMockReply();
+      await hook!(req, mock1.reply);
+      expect(increment).toHaveBeenCalledWith('auth-rl:127.0.0.1:login', 60);
+      expect(mock1.getBody()).toBeUndefined();
+
+      const mock2 = createMockReply();
+      await hook!(req, mock2.reply);
+      expect(mock2.getHeaders()['retry-after']).toBe(60);
+      expect(mock2.getStatus()).toBe(429);
+      expect(mock2.getBody()).toEqual({
+        code: 429,
+        message: 'Too many requests. Please try again later.',
+        data: null,
+      });
+
+      // Fallback defaults when window/max/operation are omitted
+      const defaultCfg = {
+        application: {},
+        apiVariants: {},
+        authentication: {
+          enabled: true,
+          secret: 'test-better-auth-secret-minimum-32-chars!!',
+          rateLimit: {enabled: true},
+        },
+        apis: {},
+      } as unknown as ResolvedAppConfig;
+      const defaultHook = buildAuthPreValidation(mockApp, defaultCfg, policy);
+      const mock3 = createMockReply();
+      await defaultHook!(req, mock3.reply);
+      expect(increment).toHaveBeenLastCalledWith(
+        'auth-rl:127.0.0.1:/api/auth/login',
+        10,
+      );
+      expect(mock3.getBody()).toBeUndefined();
     });
   });
 });

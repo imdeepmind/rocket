@@ -98,6 +98,14 @@ Authentication is configured at the top level of `ross.json` and requires `appli
 | `apiKey` | `object` | No | `{ "enabled": false }` | Enables per-user API keys via `x-api-key`. |
 | `jwt` | `object` | No | `{ "enabled": false }` | Enables `GET /api/auth/token`, `GET /api/auth/jwks`, and Bearer JWT verification. |
 
+### `session` Fields
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `expiresIn` | `string` | `"7d"` | Session lifetime duration (`^\d+[smhd]$`, converted to seconds for Better Auth). |
+| `updateAge` | `string` | `"1d"` | How frequently an active session's expiration is refreshed (`^\d+[smhd]$`). |
+| `storeInDatabase` | `boolean` | `true` | When `true`, sessions and OTPs are stored in the SQL database. When `false`, Better Auth uses `infrastructure.cache` (`secondaryStorage`) for sessions, OTPs/verifications, and auth rate limits. |
+
 ### `session.cookie` Fields
 
 | Field | Type | Default | Description |
@@ -107,6 +115,14 @@ Authentication is configured at the top level of `ross.json` and requires `appli
 | `httpOnly` | `boolean` | `true` | Blocks client-side JavaScript from reading auth cookies. |
 | `sameSite` | `"lax" \| "strict" \| "none"` | `"lax"` | Controls cross-site cookie behavior. Use `"none"` with `"secure": true` for cross-site SPAs. |
 | `domain` | `string` | — | Optional cookie domain scope (for example `.example.com`). |
+
+### `rateLimit` Fields
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `enabled` | `boolean` | `true` in production | Enables Better Auth's built-in endpoint rate limiting. |
+| `window` | `string` | `"10s"` | Rolling rate-limit window duration (`^\d+[smhd]$`, for example `"1m"`). |
+| `max` | `integer` | `100` | Maximum number of requests allowed per `window`. |
 
 ## How Clients Authenticate Requests
 

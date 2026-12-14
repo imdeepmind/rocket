@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import {afterEach, describe, expect, it} from 'vitest';
 
 import authPlugin from '@/plugin/auth';
+import cachePlugin from '@/plugin/cache';
 import databasePlugin from '@/plugin/database';
 
 import {createAuth, mapEngineToDrizzleProvider} from '@/lib/auth/better-auth';
@@ -60,7 +61,7 @@ function buildAppConfig(
       },
       apiKey: {enabled: false},
       mfa: {enabled: false, otpPeriod: '5m'},
-      rateLimit: {enabled: false, window: 60, max: 100},
+      rateLimit: {enabled: false, window: '1m', max: 100},
     },
     integrations: {},
     apiVariants: {},
@@ -263,6 +264,100 @@ describe('better-auth core bootstrap', () => {
       tenantId: 'organizations',
       redirectURI: 'https://auth.example.com/api/auth/sso/callback/microsoft',
     });
+
+    await app.close();
+  });
+
+  it('wires session lifetime, rateLimit, and conditional secondaryStorage', async () => {
+    const app = Fastify();
+    const base = buildAppConfig();
+    app.appConfig = {
+      ...base,
+      authentication: {
+        ...base.authentication,
+        session: {
+          expiresIn: '2h',
+          updateAge: '30m',
+          storeInDatabase: true,
+          cookie: {secure: false, httpOnly: true, sameSite: 'lax'},
+        },
+        rateLimit: {
+          enabled: true,
+          window: '1m',
+          max: 5,
+        },
+      } as ResolvedAppConfig['authentication'],
+    };
+    await app.register(cachePlugin);
+    await app.register(databasePlugin);
+
+    const dbAuth = createAuth(app);
+    expect(dbAuth.options.session).toMatchObject({
+      expiresIn: 7200,
+      updateAge: 1800,
+    });
+    expect(dbAuth.options.secondaryStorage).toBeUndefined();
+    expect(dbAuth.options.rateLimit).toMatchObject({
+      enabled: true,
+      window: 60,
+      max: 5,
+    });
+
+    app.appConfig = {
+      ...app.appConfig,
+      authentication: {
+        ...app.appConfig.authentication,
+        session: {
+          expiresIn: '2h',
+          updateAge: '30m',
+          storeInDatabase: false,
+          cookie: {secure: false, httpOnly: true, sameSite: 'lax'},
+        },
+      } as ResolvedAppConfig['authentication'],
+    };
+
+    const cacheAuth = createAuth(app);
+    expect(cacheAuth.options.session).toMatchObject({
+      expiresIn: 7200,
+      updateAge: 1800,
+      storeSessionInDatabase: false,
+    });
+    expect(cacheAuth.options.secondaryStorage).toBeDefined();
+
+    const storage = cacheAuth.options.secondaryStorage!;
+    await storage.set('k1', 'v1', 60);
+    expect(await storage.get('k1')).toBe('v1');
+    expect(await storage.getAndDelete('k1')).toBe('v1');
+    expect(await storage.get('k1')).toBeNull();
+    await storage.set('k2', 'v2', 60);
+    await storage.delete('k2');
+    expect(await storage.get('k2')).toBeNull();
+    expect(await storage.increment('rl:k', 60)).toBe(1);
+    expect(await storage.increment('rl:k', 60)).toBe(2);
+
+    // Omitted session and empty/omitted rateLimit fall back cleanly
+    app.appConfig = {
+      ...app.appConfig,
+      authentication: {
+        ...app.appConfig.authentication,
+        session: undefined,
+        rateLimit: {},
+      } as ResolvedAppConfig['authentication'],
+    };
+    const emptyOptsAuth = createAuth(app);
+    expect(emptyOptsAuth.options.session).toBeUndefined();
+    expect(emptyOptsAuth.options.rateLimit).toBeUndefined();
+    expect(emptyOptsAuth.options.secondaryStorage).toBeUndefined();
+
+    app.appConfig = {
+      ...app.appConfig,
+      authentication: {
+        ...app.appConfig.authentication,
+        rateLimit: undefined,
+      } as ResolvedAppConfig['authentication'],
+    };
+    const noRateLimitAuth = createAuth(app);
+    expect(noRateLimitAuth.options.rateLimit).toBeUndefined();
 
     await app.close();
   });

@@ -354,4 +354,63 @@ test.describe('Session Management & Profile E2E', () => {
       expect(blocked.status()).toBe(400);
     }
   });
+
+  test('storeInDatabase: false stores sessions in cache instead of DB and rateLimit enforces max', async () => {
+    const dbFile = `./e2e/.data/auth-cache-rl-${Date.now()}.db`;
+    const base = buildConfig(dbFile);
+    server = await createE2EServer({
+      ...base,
+      authentication: {
+        ...base.authentication,
+        session: {
+          expiresIn: '2h',
+          updateAge: '30m',
+          storeInDatabase: false,
+        },
+        rateLimit: {
+          enabled: true,
+          window: '1m',
+          max: 3,
+        },
+      },
+    });
+
+    const registerRes = await server.request.post('/api/auth/register', {
+      data: {
+        name: 'Cache User',
+        email: 'cache-user@example.com',
+        password: 'Password123!',
+      },
+    });
+    expect(registerRes.status()).toBe(200);
+    const token = registerRes.headers()['set-auth-token'];
+    expect(token).toBeTruthy();
+
+    const meRes = await server.request.get('/api/auth/me', {
+      headers: {authorization: `Bearer ${token}`},
+    });
+    expect(meRes.status()).toBe(200);
+    expect((await meRes.json()).data.user.email).toBe('cache-user@example.com');
+
+    // Session should NOT be persisted in the SQL `sessions` table
+    const dbSessions = await server.app.db.query('SELECT * FROM sessions;');
+    expect(dbSessions.rows).toHaveLength(0);
+
+    // Auth rateLimit (max=3 per operation): 3 login attempts succeed, 4th is throttled with 429.
+    const loginPayload = {
+      email: 'cache-user@example.com',
+      password: 'Password123!',
+    };
+    for (let i = 0; i < 3; i += 1) {
+      const loginRes = await server.request.post('/api/auth/login', {
+        data: loginPayload,
+      });
+      expect(loginRes.status()).toBe(200);
+    }
+
+    const fourthRes = await server.request.post('/api/auth/login', {
+      data: loginPayload,
+    });
+    expect(fourthRes.status()).toBe(429);
+  });
 });

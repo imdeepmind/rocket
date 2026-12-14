@@ -13,6 +13,8 @@ import {buildPreValidation} from '@/lib/server/prevalidation';
 import {ResolvedAppConfig} from '@/interfaces/config';
 import {AuthenticatedUser} from '@/types/fastify';
 
+import {parseDuration} from '@/utils/duration';
+
 export {resolveAuthRouteTarget};
 
 export const AUTH_OPENAPI_TAG = 'Authentication';
@@ -52,21 +54,49 @@ export function buildAuthPreValidation(
   config: ResolvedAppConfig,
   policy: ResolvedApiPolicy,
   afterAuth?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>,
+  operation?: string,
 ):
   | ((
       request: FastifyRequest,
       reply: FastifyReply,
     ) => Promise<void | undefined>)
   | undefined {
+  const rateLimitConfig = config.authentication.enabled
+    ? config.authentication.rateLimit
+    : undefined;
+  const enforceRateLimit = Boolean(rateLimitConfig?.enabled && app.cache);
   const authCheck = policy.authorization
     ? buildPreValidation(app, config, policy.authorization, policy.roles)
     : undefined;
 
-  if (!authCheck && !afterAuth) {
+  if (!enforceRateLimit && !authCheck && !afterAuth) {
     return undefined;
   }
 
   return async (request, reply) => {
+    if (enforceRateLimit) {
+      const windowSeconds = rateLimitConfig?.window
+        ? Math.floor(parseDuration(rateLimitConfig.window) / 1000)
+        : 10;
+      const max = rateLimitConfig?.max ?? 100;
+      const count = await app.cache.increment(
+        `auth-rl:${request.ip}:${operation ?? request.url}`,
+        windowSeconds,
+      );
+      if (count > max) {
+        reply.header('retry-after', windowSeconds);
+        await reply
+          .status(429)
+          .send(
+            app.buildResponse(
+              429,
+              'Too many requests. Please try again later.',
+              null,
+            ),
+          );
+        return;
+      }
+    }
     if (authCheck) {
       await authCheck(request, reply);
       if (reply.sent) {
@@ -301,7 +331,13 @@ export function prepareAuthRoute(
     return undefined;
   }
 
-  const preValidation = buildAuthPreValidation(app, config, policy, afterAuth);
+  const preValidation = buildAuthPreValidation(
+    app,
+    config,
+    policy,
+    afterAuth,
+    operation,
+  );
   const schema = buildAuthRouteSchema(config, {
     ...schemaOptions,
     requireAuth: policy.authorization,

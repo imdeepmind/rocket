@@ -330,7 +330,7 @@ export interface MfaAuthConfig {
 
 export interface AuthRateLimitConfig {
   enabled?: boolean;
-  window?: number;
+  window?: string;
   max?: number;
 }
 
@@ -631,7 +631,7 @@ export interface ResolvedMfaAuthConfig {
 
 export interface ResolvedAuthRateLimitConfig {
   enabled: boolean;
-  window: number;
+  window: string;
   max: number;
 }
 

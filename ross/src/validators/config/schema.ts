@@ -931,7 +931,7 @@ const authenticationSchema = {
           additionalProperties: false,
           properties: {
             enabled: {type: 'boolean'},
-            window: {type: 'integer', minimum: 1},
+            window: {type: 'string', pattern: durationPattern},
             max: {type: 'integer', minimum: 1},
           },
         },

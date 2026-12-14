@@ -5091,7 +5091,7 @@ describe('validateResolvedConfigShapes', () => {
               otpExpiresIn: '10m',
             },
           },
-          rateLimit: {enabled: true, window: 30, max: 50},
+          rateLimit: {enabled: true, window: '30s', max: 50},
         },
         rbac: {
           enabled: true,

@@ -912,7 +912,7 @@ test('injects apikeys, twoFactors, twoFactorEnabled, and rbac.roleField when ena
         },
         rateLimit: {
           enabled: true,
-          window: 120,
+          window: '2m',
           max: 50,
         },
       },
