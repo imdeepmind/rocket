@@ -27,8 +27,8 @@ function extractCookie(setCookie: string | string[] | undefined): string {
   if (!setCookie) {
     throw new Error('Expected set-cookie header');
   }
-  const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
-  return first.split(';')[0];
+  const list = Array.isArray(setCookie) ? setCookie : [setCookie];
+  return list.map(entry => entry.split(';')[0]).join('; ');
 }
 
 describe('Session Management & Profile Auth Routes', () => {
@@ -44,7 +44,10 @@ describe('Session Management & Profile Auth Routes', () => {
     }
   });
 
-  async function buildTestServer(options?: {withSwagger?: boolean}) {
+  async function buildTestServer(options?: {
+    withSwagger?: boolean;
+    providers?: Record<string, unknown>;
+  }) {
     const dir = mkdtempSync(join(tmpdir(), 'ross-sess-profile-'));
     tempDirs.push(dir);
     const dbPath = join(dir, 'test.sqlite');
@@ -52,7 +55,7 @@ describe('Session Management & Profile Auth Routes', () => {
     const config = buildEnabledAuth(
       {
         delivery: 'both',
-        providers: {
+        providers: options?.providers ?? {
           emailAndPassword: {
             enabled: true,
             requireEmailVerification: false,
@@ -354,15 +357,6 @@ describe('Session Management & Profile Auth Routes', () => {
     const userId = reg.json().data.user.id as string;
     const token = reg.json().data.token as string;
 
-    // Missing password rejected
-    const missingPw = await app.inject({
-      method: 'DELETE',
-      url: '/api/auth/me',
-      headers: {authorization: `Bearer ${token}`},
-      payload: {},
-    });
-    expect(missingPw.statusCode).toBe(400);
-
     // Wrong password rejected
     const wrongPw = await app.inject({
       method: 'DELETE',
@@ -413,6 +407,127 @@ describe('Session Management & Profile Auth Routes', () => {
     expect(remainingUsers).toHaveLength(0);
     expect(remainingSessions).toHaveLength(0);
     expect(remainingAccounts).toHaveLength(0);
+  });
+
+  it('allows passwordless social user with a fresh session to delete account via DELETE /auth/me and rejects stale sessions', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('https://github.com/login/oauth/access_token')) {
+        return new Response(
+          JSON.stringify({
+            access_token: 'gh-token',
+            token_type: 'bearer',
+            scope: 'read:user user:email',
+          }),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        );
+      }
+      if (url === 'https://api.github.com/user') {
+        return new Response(
+          JSON.stringify({
+            id: 98765,
+            login: 'socialdel',
+            name: 'Social Delete',
+            email: 'social-delete@example.com',
+          }),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        );
+      }
+      if (url === 'https://api.github.com/user/emails') {
+        return new Response(
+          JSON.stringify([
+            {
+              email: 'social-delete@example.com',
+              primary: true,
+              verified: true,
+            },
+          ]),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        );
+      }
+      return originalFetch(input);
+    }) as typeof fetch;
+
+    try {
+      const {app} = await buildTestServer({
+        providers: {
+          emailAndPassword: {enabled: false},
+          social: {
+            github: {
+              clientId: 'gh-client',
+              clientSecret: 'gh-secret',
+              scopes: ['read:user', 'user:email'],
+            },
+          },
+        },
+      });
+
+      const signInSocialUser = async () => {
+        const initRes = await app.inject({
+          method: 'POST',
+          url: '/api/auth/sso/github',
+          payload: {
+            callbackURL: 'http://localhost:3000/api/health',
+            disableRedirect: true,
+          },
+        });
+        expect(initRes.statusCode).toBe(200);
+        const stateCookie = extractCookie(initRes.headers['set-cookie']);
+        const state = new URL(
+          initRes.json().data.url as string,
+        ).searchParams.get('state')!;
+
+        const cbRes = await app.inject({
+          method: 'GET',
+          url: `/api/auth/sso/callback/github?code=test-code&state=${encodeURIComponent(state)}`,
+          headers: {cookie: stateCookie},
+        });
+        expect(cbRes.statusCode).toBe(302);
+        return extractCookie(cbRes.headers['set-cookie']);
+      };
+
+      // 1. Fresh session with omitted body succeeds
+      const cookie1 = await signInSocialUser();
+      const delNoBody = await app.inject({
+        method: 'DELETE',
+        url: '/api/auth/me',
+        headers: {cookie: cookie1},
+      });
+      expect(delNoBody.statusCode).toBe(200);
+      expect(delNoBody.json().data.success).toBe(true);
+
+      const meAfter = await app.inject({
+        method: 'GET',
+        url: '/api/auth/me',
+        headers: {cookie: cookie1},
+      });
+      expect(meAfter.statusCode).toBe(401);
+
+      // 2. Fresh session with empty {} body succeeds
+      const cookie2 = await signInSocialUser();
+      const delEmptyBody = await app.inject({
+        method: 'DELETE',
+        url: '/api/auth/me',
+        headers: {cookie: cookie2},
+        payload: {},
+      });
+      expect(delEmptyBody.statusCode).toBe(200);
+      expect(delEmptyBody.json().data.success).toBe(true);
+
+      // 3. Stale session without password is rejected
+      const cookie3 = await signInSocialUser();
+      await app.db.query('UPDATE sessions SET "createdAt" = 0;');
+      const delStale = await app.inject({
+        method: 'DELETE',
+        url: '/api/auth/me',
+        headers: {cookie: cookie3},
+        payload: {},
+      });
+      expect(delStale.statusCode).toBe(400);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it('publishes OpenAPI schemas for all session management and profile routes', async () => {

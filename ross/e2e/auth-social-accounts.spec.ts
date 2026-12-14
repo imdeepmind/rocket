@@ -287,17 +287,19 @@ test.describe('Social Sign-In & Linked Accounts E2E', () => {
     });
     expect(unlinkSole.status()).toBeGreaterThanOrEqual(400);
 
-    // 6. Social-only user cannot delete via password-required DELETE /auth/me
-    const deleteNoPw = await server.request.delete('/api/auth/me', {
-      data: {},
-    });
-    expect(deleteNoPw.status()).toBe(400);
-
+    // 6. Social-only user cannot delete with a password, but can delete without password on a fresh session
     const deleteWithPw = await server.request.delete('/api/auth/me', {
       data: {password: 'not-set-password'},
     });
     expect(deleteWithPw.status()).toBe(400);
     expect((await server.request.get('/api/auth/me')).status()).toBe(200);
+
+    const deleteNoPw = await server.request.delete('/api/auth/me', {
+      data: {},
+    });
+    expect(deleteNoPw.status()).toBe(200);
+    expect((await deleteNoPw.json()).data.success).toBe(true);
+    expect((await server.request.get('/api/auth/me')).status()).toBe(401);
   });
 
   test('initiates SSO and builds valid authorization URLs for all 36 built-in social providers', async () => {

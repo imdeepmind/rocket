@@ -413,4 +413,95 @@ test.describe('Session Management & Profile E2E', () => {
     });
     expect(fourthRes.status()).toBe(429);
   });
+
+  test('allows passwordless social user with a fresh session to delete account without password', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('https://github.com/login/oauth/access_token')) {
+        return new Response(
+          JSON.stringify({
+            access_token: 'e2e-gh-token',
+            token_type: 'bearer',
+            scope: 'read:user user:email',
+          }),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        );
+      }
+      if (url === 'https://api.github.com/user') {
+        return new Response(
+          JSON.stringify({
+            id: 554433,
+            login: 'e2esocialdel',
+            name: 'E2E Social Delete',
+            email: 'e2e-social-del@example.com',
+          }),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        );
+      }
+      if (url === 'https://api.github.com/user/emails') {
+        return new Response(
+          JSON.stringify([
+            {
+              email: 'e2e-social-del@example.com',
+              primary: true,
+              verified: true,
+            },
+          ]),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        );
+      }
+      return originalFetch(input, init);
+    };
+
+    try {
+      const dbFile = `./e2e/.data/auth-social-delete-${Date.now()}.db`;
+      const base = buildConfig(dbFile);
+      server = await createE2EServer({
+        ...base,
+        authentication: {
+          ...base.authentication,
+          providers: {
+            emailAndPassword: {enabled: false},
+            social: {
+              github: {
+                clientId: 'e2e-gh-client',
+                clientSecret: 'e2e-gh-secret',
+                scopes: ['read:user', 'user:email'],
+              },
+            },
+          },
+        },
+      });
+
+      const initRes = await server.request.post('/api/auth/sso/github', {
+        data: {
+          callbackURL: `${server.baseURL}/api/health`,
+          disableRedirect: true,
+        },
+      });
+      expect(initRes.status()).toBe(200);
+      const state = new URL(
+        (await initRes.json()).data.url as string,
+      ).searchParams.get('state')!;
+
+      const cbRes = await server.request.get(
+        `/api/auth/sso/callback/github?code=e2e-code&state=${encodeURIComponent(state)}`,
+        {maxRedirects: 0},
+      );
+      expect(cbRes.status()).toBe(302);
+
+      const delRes = await server.request.delete('/api/auth/me', {data: {}});
+      expect(delRes.status()).toBe(200);
+      expect((await delRes.json()).data.success).toBe(true);
+
+      const meAfter = await server.request.get('/api/auth/me');
+      expect(meAfter.status()).toBe(401);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

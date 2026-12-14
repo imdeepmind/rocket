@@ -18,32 +18,41 @@ export function registerMeDeleteRoute(
   app: FastifyInstance,
   config: ResolvedAppConfig,
 ): void {
-  const routeOptions = prepareAuthRoute(app, config, 'meDelete', {
-    summary: 'Delete the authenticated user account after password check',
-    requireAuth: true,
-    body: {
-      type: 'object',
-      required: ['password'],
-      additionalProperties: false,
-      properties: {
-        password: {type: 'string', minLength: 1},
+  const routeOptions = prepareAuthRoute(
+    app,
+    config,
+    'meDelete',
+    {
+      summary: 'Delete the authenticated user account',
+      requireAuth: true,
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          password: {type: 'string', minLength: 1},
+        },
+      },
+      responseDataSchema: {
+        type: 'object',
+        properties: {
+          success: {type: 'boolean'},
+          message: {type: 'string'},
+        },
       },
     },
-    responseDataSchema: {
-      type: 'object',
-      properties: {
-        success: {type: 'boolean'},
-        message: {type: 'string'},
-      },
+    async request => {
+      if (request.body === undefined) {
+        request.body = {};
+      }
     },
-  });
+  );
   if (!routeOptions) {
     return;
   }
 
   app.delete<{
     Body: {
-      password: string;
+      password?: string;
     };
   }>('/auth/me', routeOptions, async (request, reply) => {
     try {
