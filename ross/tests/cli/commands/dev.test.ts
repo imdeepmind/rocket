@@ -132,9 +132,10 @@ describe('cli/commands/dev', () => {
     });
 
     expect(configFinder.resolveConfigPath).toHaveBeenCalledWith('custom.json');
-    expect(migrateDatabase).toHaveBeenCalledWith({
-      application: {name: 'Dev App'},
-    });
+    expect(migrateDatabase).toHaveBeenCalledWith(
+      {application: {name: 'Dev App'}},
+      {hints: [], force: false},
+    );
     expect(startServer).toHaveBeenCalledWith({
       application: {name: 'Dev App'},
     });
@@ -347,6 +348,9 @@ describe('cli/commands/dev', () => {
       '/app',
       {migrate: true, dangerouslyAllowDdl: true},
     );
-    expect(migrateDatabase).toHaveBeenCalledWith(mockResolved);
+    expect(migrateDatabase).toHaveBeenCalledWith(mockResolved, {
+      hints: [],
+      force: false,
+    });
   });
 });

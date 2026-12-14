@@ -1,0 +1,44 @@
+{
+  "application": {
+    "name": "Social Auth API (Google & GitHub)",
+    "baseURL": "http://localhost:3000"
+  },
+  "authentication": {
+    "enabled": true,
+    "secret": "env:BETTER_AUTH_SECRET",
+    "trustedOrigins": ["http://localhost:3000"],
+    "delivery": "both",
+    "providers": {
+      "social": {
+        "google": {
+          "clientId": "env:GOOGLE_CLIENT_ID",
+          "clientSecret": "env:GOOGLE_CLIENT_SECRET",
+          "scopes": ["openid", "email", "profile"]
+        },
+        "github": {
+          "clientId": "env:GITHUB_CLIENT_ID",
+          "clientSecret": "env:GITHUB_CLIENT_SECRET",
+          "scopes": ["read:user", "user:email"]
+        }
+      }
+    }
+  },
+  "data": {
+    "models": {
+      "notes": {
+        "fields": {
+          "id": {
+            "type": "integer",
+            "primaryKey": true,
+            "autoIncrement": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": false,
+            "apis": ["edit"]
+          }
+        }
+      }
+    }
+  }
+}

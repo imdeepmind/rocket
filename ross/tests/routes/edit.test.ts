@@ -1,36 +1,22 @@
 import {beforeEach, describe, expect, test} from 'vitest';
 
-import {AuthenticationConfig, ModelConfig} from '@/interfaces/config';
+import {ModelConfig} from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {
   pgClientQueryMock,
   pgQueryMock,
   sqlitePrepareMock,
   sqliteRunMock,
 } from '@tests/helpers/db-mocks';
-import {createTestApp, pgConfig, sqliteConfig} from '@tests/helpers/test-app';
+import {
+  createTestApp,
+  mockAuthSession,
+  pgConfig,
+  sqliteConfig,
+} from '@tests/helpers/test-app';
 
-const upAuthConfig: AuthenticationConfig = {
-  enabled: true,
-  jwtSecret: 'this-will-never-be-used',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth',
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
-};
+const upAuthConfig = betterAuthConfig;
 
 const defaultEditModel: Record<string, ModelConfig> = {
   users: {
@@ -1043,8 +1029,17 @@ describe('test edit api', () => {
   });
 
   describe('authentication', () => {
+    const authMembersModel: Record<string, ModelConfig> = {
+      members: {
+        fields: {
+          id: {type: 'integer', primaryKey: true, apis: ['edit']},
+          name: {type: 'string', nullable: false},
+          email: {type: 'string', nullable: false},
+        },
+      },
+    };
     const apisConfig = {
-      'model.v1.users.id.edit': {
+      'model.v1.members.id.edit': {
         enabled: true,
         authorization: true,
       },
@@ -1053,7 +1048,7 @@ describe('test edit api', () => {
     test('should return 401 when auth is enabled and no token is provided (PATCH)', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        defaultEditModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -1061,7 +1056,7 @@ describe('test edit api', () => {
 
       const response = await fastify.inject({
         method: 'PATCH',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         payload: {name: 'Bob'},
       });
 
@@ -1072,7 +1067,7 @@ describe('test edit api', () => {
     test('should return 401 when auth is enabled and no token is provided (PUT)', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        defaultEditModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -1080,7 +1075,7 @@ describe('test edit api', () => {
 
       const response = await fastify.inject({
         method: 'PUT',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         payload: {name: 'Bob', email: 'bob@example.com'},
       });
 
@@ -1096,17 +1091,20 @@ describe('test edit api', () => {
 
       const fastify = await createTestApp(
         pgConfig,
-        defaultEditModel,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'PATCH',
-        url: '/v1/users/id/1',
+        url: '/v1/members/id/1',
         headers: {
           authorization: `Bearer ${token}`,
         },

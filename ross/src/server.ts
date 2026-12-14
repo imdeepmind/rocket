@@ -5,15 +5,12 @@ import cachePlugin from '@/plugin/cache';
 import communicatePlugin from '@/plugin/communicate';
 import corsPlugin from '@/plugin/cors';
 import dbPlugin from '@/plugin/database';
-import otpPlugin from '@/plugin/otp';
 import rateLimitPlugin from '@/plugin/rate-limit';
 import responsePlugin from '@/plugin/response';
 import sspPlugin from '@/plugin/ssp';
 import swaggerPlugin from '@/plugin/swagger';
 import webhookPlugin from '@/plugin/webhook';
 
-import {getSsoProviders, getUpAuth} from '@/lib/auth/up-auth';
-import {isDistributedCacheConfigured} from '@/lib/cache';
 import {
   registerErrorHandler,
   registerNotFoundHandler,
@@ -21,33 +18,9 @@ import {
 import {RouteInfo} from '@/lib/server/welcome';
 
 import {registerRoutes} from '@/routes';
-import {registerEmailChangeRoute} from '@/routes/auth/change-email';
-import {registerChangePasswordRoute} from '@/routes/auth/change-password';
-import {registerDeleteMeRoute} from '@/routes/auth/delete-me';
-import {registerEditMeRoute} from '@/routes/auth/edit-me';
-import {registerForgotPasswordRoute} from '@/routes/auth/forgot-password';
-import {registerLoginRoute} from '@/routes/auth/login';
-import {registerLogoutRoute} from '@/routes/auth/logout';
-import {registerMeRoute} from '@/routes/auth/me';
-import {
-  registerForgotPasswordOtpVerifyRoute,
-  registerLoginOtpVerifyRoute,
-  registerRegistrationOtpVerifyRoute,
-} from '@/routes/auth/otp-verify';
-import {registerProvidersRoute} from '@/routes/auth/providers';
-import {registerRefreshRoute} from '@/routes/auth/refresh';
-import {registerRegistrationRoute} from '@/routes/auth/registration';
-import {
-  registerForgotPasswordResendOtpRoute,
-  registerLoginResendOtpRoute,
-  registerRegistrationResendOtpRoute,
-} from '@/routes/auth/resend-otp';
-import {registerSsoRoutes} from '@/routes/auth/sso';
 import {registerHealthRoute} from '@/routes/health';
 
 import {ResolvedAppConfig} from '@/interfaces/config';
-
-import {NODE_CACHE_OTP_WARNING, NODE_CACHE_SESSION_WARNING} from '@/constants';
 
 export interface StartServerResult {
   app: FastifyInstance;
@@ -73,30 +46,6 @@ export async function startServer(
   });
 
   app.appConfig = resolvedConfig;
-
-  const upAuth = getUpAuth(resolvedConfig);
-  const ssoProviders = getSsoProviders(resolvedConfig);
-  const usesAccountOtp = Boolean(upAuth);
-  const usesCacheSessionStorage = Boolean(
-    resolvedConfig.authentication.enabled &&
-    resolvedConfig.authentication.userModel &&
-    resolvedConfig.authentication.sessionStorage === 'cache',
-  );
-
-  if (usesAccountOtp && !isDistributedCacheConfigured(resolvedConfig)) {
-    app.addHook('onListen', () => {
-      app.log.warn(NODE_CACHE_OTP_WARNING);
-    });
-  }
-
-  if (
-    usesCacheSessionStorage &&
-    !isDistributedCacheConfigured(resolvedConfig)
-  ) {
-    app.addHook('onListen', () => {
-      app.log.warn(NODE_CACHE_SESSION_WARNING);
-    });
-  }
 
   // Must be installed before routes are registered, otherwise Fastify keeps
   // the default error handler for those routes.
@@ -140,10 +89,6 @@ export async function startServer(
   await app.register(sspPlugin);
   await app.register(webhookPlugin);
   await app.register(authPlugin);
-  // config-driven OTP (required for MFA, verification and forgot-password)
-  if (upAuth && resolvedConfig.integrations?.email) {
-    await app.register(otpPlugin);
-  }
   // register swagger
   if (resolvedConfig.docs.openapi.enabled) {
     await app.register(swaggerPlugin);
@@ -163,46 +108,6 @@ export async function startServer(
       });
 
       registerRoutes(app, resolvedConfig);
-
-      // register auth routes: discovery and SSO are capability-driven, the
-      // password routes exist only when an up-auth provider is configured.
-      const hasUserModel =
-        resolvedConfig.authentication.enabled &&
-        Boolean(resolvedConfig.authentication.userModel);
-
-      if (hasUserModel) {
-        registerProvidersRoute(app, resolvedConfig);
-        registerMeRoute(app, resolvedConfig);
-        registerDeleteMeRoute(app, resolvedConfig);
-        registerEditMeRoute(app, resolvedConfig);
-        registerRefreshRoute(app, resolvedConfig);
-        registerLogoutRoute(app, resolvedConfig);
-      }
-
-      if (resolvedConfig.authentication.enabled && ssoProviders.length > 0) {
-        registerSsoRoutes(app, resolvedConfig);
-      }
-
-      if (upAuth) {
-        registerRegistrationRoute(app, resolvedConfig);
-        registerLoginRoute(app, resolvedConfig);
-        registerChangePasswordRoute(app, resolvedConfig);
-
-        if (resolvedConfig.integrations?.email) {
-          registerForgotPasswordRoute(app, resolvedConfig);
-          registerForgotPasswordOtpVerifyRoute(app, resolvedConfig);
-          registerForgotPasswordResendOtpRoute(app, resolvedConfig);
-        }
-
-        if (upAuth.mfaRequired) {
-          registerLoginOtpVerifyRoute(app, resolvedConfig);
-          registerLoginResendOtpRoute(app, resolvedConfig);
-        }
-
-        registerRegistrationOtpVerifyRoute(app, resolvedConfig);
-        registerRegistrationResendOtpRoute(app, resolvedConfig);
-        registerEmailChangeRoute(app, resolvedConfig);
-      }
     },
     {prefix: '/api'},
   );

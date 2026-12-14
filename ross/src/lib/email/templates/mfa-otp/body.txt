@@ -1,0 +1,9 @@
+{{appName}} — Two-factor authentication
+
+Enter the verification code below to complete signing in to your {{appName}} account:
+
+{{otp}}
+
+This code expires in {{expiresIn}}.
+
+If you did not attempt to sign in, change your password immediately.

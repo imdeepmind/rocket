@@ -6,6 +6,7 @@ import {
   ModelConfig,
 } from '@/interfaces/config';
 
+import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {
   pgClientQueryMock,
   pgConnectMock,
@@ -15,32 +16,13 @@ import {
 } from '@tests/helpers/db-mocks';
 import {
   createTestApp,
+  mockAuthSession,
   mockModels,
   pgConfig,
   sqliteConfig,
 } from '@tests/helpers/test-app';
 
-const upAuthConfig: AuthenticationConfig = {
-  enabled: true,
-  jwtSecret: 'this-will-never-be-used',
-  userModel: {
-    modelName: 'users',
-    idField: 'id',
-    providerField: 'provider',
-  },
-  providers: [
-    {
-      type: 'up-auth',
-      config: {
-        fields: {
-          emailField: 'email',
-          passwordField: 'password',
-          isVerifiedField: 'is_active',
-        },
-      },
-    },
-  ],
-};
+const upAuthConfig: AuthenticationConfig = betterAuthConfig;
 
 describe('test post api', () => {
   beforeEach(() => {
@@ -238,7 +220,10 @@ describe('test post api', () => {
         undefined,
         upAuthConfig,
       );
-      const token = fastify.jwt.sign({id: 7, email: 'alice@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'POST',
@@ -629,8 +614,17 @@ describe('test post api', () => {
   });
 
   describe('authentication', () => {
+    const authMembersModel: Record<string, ModelConfig> = {
+      members: {
+        fields: {
+          id: {type: 'integer', primaryKey: true, autoIncrement: true},
+          name: {type: 'string'},
+          email: {type: 'string'},
+        },
+      },
+    };
     const apisConfig = {
-      'model.v1.users.unknown.insert': {
+      'model.v1.members.unknown.insert': {
         enabled: true,
         authorization: true,
       },
@@ -639,7 +633,7 @@ describe('test post api', () => {
     test('should return 401 when auth is enabled and no token is provided', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        mockModels,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
@@ -647,7 +641,7 @@ describe('test post api', () => {
 
       const response = await fastify.inject({
         method: 'POST',
-        url: '/v1/users/',
+        url: '/v1/members/',
         payload: {name: 'Test', email: 'test@example.com'},
       });
 
@@ -658,17 +652,20 @@ describe('test post api', () => {
     test('should return 201 when auth is enabled and valid token is provided', async () => {
       const fastify = await createTestApp(
         pgConfig,
-        mockModels,
+        authMembersModel,
         apisConfig,
         undefined,
         upAuthConfig,
       );
 
-      const token = fastify.jwt.sign({id: 1, email: 'test@example.com'});
+      const token = mockAuthSession(fastify, {
+        id: 1,
+        email: 'test@example.com',
+      });
 
       const response = await fastify.inject({
         method: 'POST',
-        url: '/v1/users/',
+        url: '/v1/members/',
         headers: {
           authorization: `Bearer ${token}`,
         },

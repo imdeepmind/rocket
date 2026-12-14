@@ -11,6 +11,8 @@ const {redisMock, redisConstructorCalls, RedisMock} = vi.hoisted(() => {
     set: vi.fn(),
     del: vi.fn(),
     exists: vi.fn(),
+    multi: vi.fn(),
+    eval: vi.fn(),
     flushdb: vi.fn(),
     ping: vi.fn(),
     quit: vi.fn(),
@@ -23,6 +25,8 @@ const {redisMock, redisConstructorCalls, RedisMock} = vi.hoisted(() => {
     set = redisMock.set;
     del = redisMock.del;
     exists = redisMock.exists;
+    multi = redisMock.multi;
+    eval = redisMock.eval;
     flushdb = redisMock.flushdb;
     ping = redisMock.ping;
     quit = redisMock.quit;
@@ -177,5 +181,40 @@ describe('createRedisCache', () => {
 
     await expect(cache.close()).resolves.toBeUndefined();
     expect(redisMock.quit).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports getAndDelete and atomic increment', async () => {
+    const cache = createRedisCache(config, {logger});
+    const execMock = vi
+      .fn()
+      .mockResolvedValueOnce([
+        [null, '"otp-value"'],
+        [null, 1],
+      ])
+      .mockResolvedValueOnce([
+        [null, null],
+        [null, 0],
+      ]);
+    const chain = {
+      get: vi.fn().mockReturnThis(),
+      del: vi.fn().mockReturnThis(),
+      exec: execMock,
+    };
+    redisMock.multi.mockReturnValue(chain);
+    redisMock.eval.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+
+    expect(await cache.getAndDelete('otp')).toBe('otp-value');
+    expect(await cache.getAndDelete('otp')).toBeNull();
+    expect(chain.get).toHaveBeenCalledWith('otp');
+    expect(chain.del).toHaveBeenCalledWith('otp');
+
+    expect(await cache.increment('rl:key', 60)).toBe(1);
+    expect(await cache.increment('rl:key', 60)).toBe(2);
+    expect(redisMock.eval).toHaveBeenCalledWith(
+      expect.stringContaining("redis.call('INCR', KEYS[1])"),
+      1,
+      'rl:key',
+      60,
+    );
   });
 });

@@ -46,15 +46,18 @@ export function buildSecurityArray(
     return security;
   }
 
-  const providers = config.authentication.providers;
-
-  if (providers.some(provider => provider.type === 'api-key')) {
+  if (config.authentication.apiKey?.enabled) {
     security.push({apiKeyAuth: []});
-    return security;
   }
 
-  if (providers.some(provider => provider.type !== 'api-key')) {
+  const delivery = config.authentication.delivery ?? 'cookie';
+
+  if (delivery !== 'cookie') {
     security.push({bearerAuth: []});
+  }
+
+  if (delivery !== 'bearer') {
+    security.push({cookieAuth: []});
   }
 
   return security;

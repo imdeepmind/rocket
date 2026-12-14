@@ -6,7 +6,7 @@ sidebar_position: 4
 
 The `application` block is the core configuration section in `ross.json` (or `config.json`). It controls server runtime behavior, application identity, logging verbosity, security policies (CORS and rate limiting), API versioning, health checks, and server-side variable injection.
 
-Every project built with ROSS requires an `application` block with at least a `name`. All other operational settings have secure, production-ready defaults that you can customize.
+Every project built with ROSS requires an `application` block with at least `name` and `baseURL`. All other operational settings have secure, production-ready defaults that you can customize.
 
 ## Example Configuration
 
@@ -14,6 +14,7 @@ Every project built with ROSS requires an `application` block with at least a `n
 {
   "application": {
     "name": "E-Commerce API",
+    "baseURL": "https://api.example.com",
     "logLevel": "info",
     "dangerouslyOverrideDefaultVariant": "v1",
     "rateLimit": {
@@ -61,7 +62,31 @@ The human-readable display name of your application.
 ```json
 {
   "application": {
-    "name": "Acme Inventory Service"
+    "name": "Acme Inventory Service",
+    "baseURL": "http://localhost:3000"
+  }
+}
+```
+
+### `baseURL`
+
+- **Type**: `string` (`format: "uri"`)
+- **Required**: **Yes**
+- **Default**: *None (must be specified)*
+
+The public base URL where your ROSS server is reachable (for example, `http://localhost:3000` in local development or `https://api.example.com` in production). Must be a valid `http:` or `https:` URL.
+
+#### What it does
+
+- Establishes the canonical origin for authentication cookies and redirects.
+- Used to build OAuth/SSO callback URLs (`<baseURL>/api/auth/sso/callback/<provider>`).
+- Set as the `iss` (issuer) and `aud` (audience) claims on JWTs issued by `GET /api/auth/token`.
+
+```json
+{
+  "application": {
+    "name": "Acme Inventory Service",
+    "baseURL": "https://api.example.com"
   }
 }
 ```
@@ -89,6 +114,7 @@ Controls the verbosity of Fastify's structured JSON logger during server executi
 {
   "application": {
     "name": "My API",
+    "baseURL": "http://localhost:3000",
     "logLevel": "debug"
   }
 }
@@ -115,6 +141,7 @@ Setting `dangerouslyOverrideDefaultVariant` replaces the `v1` segment with your 
 {
   "application": {
     "name": "My API",
+    "baseURL": "http://localhost:3000",
     "dangerouslyOverrideDefaultVariant": "v2"
   }
 }
@@ -274,6 +301,7 @@ You reference a magic variable in your API configuration using double brackets: 
 {
   "application": {
     "name": "SaaS Platform",
+    "baseURL": "https://api.example.com",
     "magicVariables": {
       "defaultOrg": "acme-corp",
       "systemTenantId": 42,
@@ -441,6 +469,7 @@ You can use environment substitution inside the `application` block:
 {
   "application": {
     "name": "env:APP_NAME",
+    "baseURL": "env:APP_BASE_URL",
     "logLevel": "env:LOG_LEVEL",
     "magicVariables": {
       "masterTenant": "env:DEFAULT_TENANT_ID"
@@ -456,6 +485,7 @@ If the referenced environment variable is not defined when the server starts, RO
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `name` | `string` | **Yes** | — | Min length: 1. Used in terminal banner and OpenAPI fallback. |
+| `baseURL` | `string` | **Yes** | — | Valid `http:`/`https:` URI. Used for auth callbacks, origins, and JWT `iss`/`aud`. |
 | `logLevel` | `string` | No | `"info"` | `"trace"`, `"debug"`, `"info"`, `"warn"`, `"error"`, `"fatal"`, `"silent"`. |
 | `dangerouslyOverrideDefaultVariant` | `string` | No | `"v1"` | Pattern: `^[a-zA-Z0-9_-]+$`. Changes base URL version segment. |
 | `rateLimit` | `object` | No | See defaults | Protects against DoS / brute force. |
@@ -489,6 +519,7 @@ For local development with SQLite and fast iteration:
 {
   "application": {
     "name": "Blog API",
+    "baseURL": "http://localhost:3000",
     "logLevel": "debug"
   }
 }
@@ -506,6 +537,7 @@ A hardened configuration for production environments behind an ingress or CDN:
 {
   "application": {
     "name": "Production Storefront API",
+    "baseURL": "https://api.storefront.example.com",
     "logLevel": "info",
     "rateLimit": {
       "enabled": true,

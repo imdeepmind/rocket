@@ -55,6 +55,7 @@ Models are defined under `data.models`, where each key represents the table name
 | --- | --- | --- | --- | --- |
 | `fields` | `object` | **Yes** | — | Map of field names to their column configuration objects. |
 | `timestamps` | `boolean` | No | `false` | When `true`, automatically injects and manages `created_at` and `updated_at` datetime columns. |
+| `disableModelAPIs` | `boolean` | No | `false` | When `true`, suppresses all auto-generated CRUD, search, and aggregate REST routes for this model. |
 | `indexes` | `object` | No | `{}` | Map of custom single-column or composite indexes. |
 | `relations` | `object` | No | `{}` | Map of foreign key relationships linking this model to other models. |
 | `validation` | `object` | No | — | Optional JSON Schema specifying body validation rules for mutations. |
@@ -73,6 +74,67 @@ ROSS automatically applies the appropriate native timestamp default for your act
 - In SQLite: `(datetime('now'))`
 
 If your configuration already defines a field named `created_at` or `updated_at`, ROSS respects your custom field definition instead of overwriting it.
+
+### Disabling Generated Model APIs (`disableModelAPIs: true`)
+
+Set `"disableModelAPIs": true` on a model when you want ROSS to manage its database table, migrations, and relations without exposing any auto-generated REST endpoints (`model.<variant>.<model>.*`). This is useful for internal audit tables, background job logs, or models accessed only through custom SQL/function endpoints:
+
+```json
+{
+  "data": {
+    "models": {
+      "audit_logs": {
+        "disableModelAPIs": true,
+        "fields": {
+          "id": { "type": "integer", "primaryKey": true, "autoIncrement": true },
+          "event": { "type": "string", "nullable": false }
+        }
+      }
+    }
+  }
+}
+```
+
+### Authentication-Injected Models
+
+When `authentication.enabled` is `true`, ROSS automatically injects and manages Better Auth's internal models (`users`, `sessions`, `accounts`, `verifications`, plus `apikeys`, `twoFactors`, and `jwks` when those features are enabled).
+
+You can omit `users` from `data.models` completely, or define `data.models.users` to **extend** it with your own custom fields, indexes, relations, and validation rules:
+
+```json
+{
+  "data": {
+    "models": {
+      "users": {
+        "fields": {
+          "role": { "type": "string", "nullable": false, "default": "member" },
+          "bio": { "type": "text", "nullable": true },
+          "organization_id": { "type": "integer", "nullable": true }
+        },
+        "indexes": {
+          "idx_users_org": { "fields": ["organization_id"], "unique": false }
+        },
+        "relations": {
+          "fk_users_org": {
+            "type": "belongsTo",
+            "model": "organizations",
+            "localField": "organization_id",
+            "foreignField": "id",
+            "onDelete": "setNull"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Rules when extending `users`:
+
+- **Do not redeclare core auth fields**: `id` (`string`), `name`, `email`, `emailVerified`, `image`, `createdAt`, `updatedAt` (and `twoFactorEnabled` when `mfa.enabled` is `true`) are managed by ROSS and cannot be overridden in `data.models.users.fields`.
+- **Foreign keys to `users`**: Because `users.id` is a `string`, any model relating to `users` (e.g. `posts.author_id`) should use `"type": "string"`.
+- **Generic CRUD routes**: `users` defaults to `"disableModelAPIs": true` when authentication is enabled so user records are not exposed via `/api/v1/users`. Set `"disableModelAPIs": false` on `users` if you explicitly want generic model routes generated (and configure `apis.model.v1.users.*` policies accordingly).
+- **Reserved auth models**: `sessions`, `accounts`, `verifications`, `apikeys`, `twoFactors`, and `jwks` cannot be defined or overridden in `data.models`.
 
 ## Supported Data Types
 

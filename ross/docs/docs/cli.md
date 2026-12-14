@@ -76,6 +76,8 @@ ross dev [options]
 - `-H, --host <host>`: Host interface to bind to (default: `0.0.0.0`).
 - `-m, --migrate`: Automatically run database migrations before booting the server.
 - `--dangerously-allow-ddl`: Allow custom migration scripts containing DDL statements (such as `CREATE TABLE`, `CREATE INDEX`, `ALTER TABLE`) to execute. Requires idempotent SQL (`IF NOT EXISTS`). By default, custom migrations only permit DML statements (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WITH`).
+- `--hints <json-or-file>`: JSON array or path to a JSON file of migration hints for resolving ambiguous renames/creations or data-loss confirmations non-interactively.
+- `-f, --force`: Auto-confirm schema creations and data-loss operations without prompting during migrations.
 - `-v, --verbose`: Enable verbose logging output.
 
 #### Examples
@@ -86,6 +88,12 @@ ross dev
 
 # Run migrations first and bind to port 8080
 ross dev -m -p 8080
+
+# Run migrations with --force (non-interactive)
+ross dev -m --force
+
+# Run migrations with explicit hints from a file
+ross dev -m --hints ./migration-hints.json
 
 # Run migrations with custom DDL allowed before starting dev server
 ross dev -m --dangerously-allow-ddl
@@ -172,6 +180,8 @@ ross migrate [options]
 - `-c, --config <path>`: Path to configuration file.
 - `-m, --mode <mode>`: Mode to resolve the configuration in: `dev` or `prod` (default: `dev`). Use `prod` in deployment pipelines so the production database requirements are enforced.
 - `--dangerously-allow-ddl`: Allow custom migration scripts containing DDL statements (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`) to execute. By default, custom migrations enforce DML-only safety to protect declarative model schemas.
+- `--hints <json-or-file>`: JSON array or path to a JSON file of migration hints for resolving ambiguous renames/creations or data-loss confirmations non-interactively.
+- `-f, --force`: Auto-confirm schema creations and data-loss operations without prompting.
 - `-v, --verbose`: Enable verbose logging output.
 
 #### Examples
@@ -185,6 +195,12 @@ ross migrate -c ./examples/02-cors/cors_config.json
 
 # Run migrations in production mode
 ross migrate -m prod -c ./production.json
+
+# Run migrations non-interactively with --force
+ross migrate -m prod -c ./production.json --force
+
+# Run migrations with explicit hints
+ross migrate --hints ./migration-hints.json
 
 # Run migrations with opt-in DDL support
 ross migrate --dangerously-allow-ddl
