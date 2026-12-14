@@ -120,7 +120,8 @@ const rbacE2EConfig: AppConfigInput = {
       },
     },
     wildcardEndpoint: {
-      description: 'Endpoint open to all roles via base viewer role inheritance',
+      description:
+        'Endpoint open to all roles via base viewer role inheritance',
       method: 'GET',
       path: '/wildcard-endpoint',
       handler: {

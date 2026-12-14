@@ -270,9 +270,9 @@ describe('resolveApiPolicy', () => {
         roles: ['editor:*'],
       },
     });
-    expect(resolveApiPolicy(config, 'model.v1.posts.title.search').roles).toEqual(
-      new Set(['*']),
-    );
+    expect(
+      resolveApiPolicy(config, 'model.v1.posts.title.search').roles,
+    ).toEqual(new Set(['*']));
     expect(
       resolveApiPolicy(config, 'model.v1.posts.unknown.insert').roles,
     ).toEqual(new Set(['editor:*']));
