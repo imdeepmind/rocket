@@ -874,7 +874,8 @@
     "model.test.posts.unknown.insert": {
       "authorization": true,
       "roles": [
-        "editor:*"
+        "editor:senior",
+        "editor:junior"
       ],
       "serverSideParams": [
         {
@@ -887,7 +888,7 @@
     "model.test.users.id.index": {
       "authorization": true,
       "roles": [
-        "*"
+        "viewer"
       ],
       "supportedQueries": [
         "eq"
