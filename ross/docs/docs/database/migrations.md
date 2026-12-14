@@ -60,6 +60,26 @@ When you run migrations (or start the development server with migrations enabled
    - Foreign key relationships declared in `relations` are linked.
 2. **Safe Table Isolation**: ROSS strictly restricts schema synchronization to only the models defined in your configuration. Any other tables existing in your database (such as tables managed by other applications, internal service tables, or tables created by custom migrations) are left completely untouched.
 
+### Resolving Ambiguous or Destructive Changes (`--hints` & `--force`)
+
+When a schema change is ambiguous (such as adding a table/column while another was removed, which could be a rename or a fresh creation) or potentially destructive (such as dropping a table or column):
+
+- **Interactive Terminals (TTY)**: ROSS prompts you interactively to choose whether to treat the change as a new creation, rename an existing table/column, or confirm data loss.
+- **Non-Interactive / CI (`--hints` or `-f, --force`)**:
+  - `--hints <json-or-file>`: Pass an inline JSON array of hint objects or a path to a `.json` file to pre-supply rename/create or data-loss confirmations.
+  - `-f, --force`: Automatically chooses `create` for ambiguous `rename_or_create` prompts and confirms data-loss operations without prompting.
+
+```bash
+# Pre-supply hints from a JSON file
+ross migrate --hints ./migration-hints.json
+
+# Or inline JSON
+ross migrate --hints '[{"type":"create","kind":"column","entity":["public","users","nickname"]}]'
+
+# Or auto-confirm creations and data-loss operations
+ross migrate -m prod --force
+```
+
 ## Custom SQL Migrations
 
 While config-based migrations manage your model schemas, real-world applications often need custom SQL to:
@@ -299,6 +319,9 @@ ross migrate -m dev
 # Or start the dev server and run migrations automatically
 ross dev -m
 
+# Start dev server with migrations auto-confirmed
+ross dev -m --force
+
 # Start dev server with migrations including custom DDL
 ross dev -m --dangerously-allow-ddl
 ```
@@ -310,6 +333,10 @@ In production pipelines or container entrypoints, run `ross migrate -m prod` bef
 ```bash
 # 1. Run migrations in your deployment step
 ross migrate -m prod
+
+# Or non-interactively with hints or --force:
+ross migrate -m prod --hints ./migration-hints.json
+ross migrate -m prod --force
 
 # Or with opt-in DDL support:
 ross migrate -m prod --dangerously-allow-ddl

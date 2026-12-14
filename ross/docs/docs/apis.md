@@ -72,25 +72,24 @@ Generated when `authentication.enabled: true`:
 
 | API Identifier | HTTP Method & Path | Description |
 | --- | --- | --- |
-| `auth.<variant>.<userModel>.unknown.providers` | `GET /{variant}/auth/providers` | List available authentication providers. |
-| `auth.<variant>.<userModel>.unknown.me` | `GET /{variant}/auth/me` | Fetch authenticated user profile. |
-| `auth.<variant>.<userModel>.unknown.editMe` | `PATCH /{variant}/auth/me` | Update authenticated user profile. |
-| `auth.<variant>.<userModel>.unknown.deleteMe` | `DELETE /{variant}/auth/me` | Delete authenticated user account. |
-| `auth.<variant>.<userModel>.unknown.registration` | `POST /{variant}/auth/registration` | Register a new username/password account. |
-| `auth.<variant>.<userModel>.unknown.login` | `POST /{variant}/auth/login` | Authenticate with username and password. |
-| `auth.<variant>.<userModel>.unknown.changePassword` | `POST /{variant}/auth/change-password` | Update account password. |
-| `auth.<variant>.<userModel>.unknown.forgotPassword` | `POST /{variant}/auth/forgot-password` | Request password reset OTP (requires email integration). |
-| `auth.<variant>.<userModel>.unknown.otpVerifyForgotPassword` | `POST /{variant}/auth/otp-verify-forgot-password` | Verify password reset OTP. |
-| `auth.<variant>.<userModel>.unknown.resendOtpForgotPassword` | `POST /{variant}/auth/resend-otp-forgot-password` | Resend password reset OTP. |
-| `auth.<variant>.<userModel>.unknown.otpVerifyLogin` | `POST /{variant}/auth/otp-verify-login` | Verify MFA login OTP (when `mfaRequired: true`). |
-| `auth.<variant>.<userModel>.unknown.resendOtpLogin` | `POST /{variant}/auth/resend-otp-login` | Resend MFA login OTP. |
-| `auth.<variant>.<userModel>.unknown.otpVerifyRegister` | `POST /{variant}/auth/otp-verify-register` | Verify registration email OTP. |
-| `auth.<variant>.<userModel>.unknown.resendOtpRegister` | `POST /{variant}/auth/resend-otp-register` | Resend registration email OTP. |
-| `auth.<variant>.<userModel>.unknown.emailChange` | `POST /{variant}/auth/email-change` | Request email address change verification. |
-| `auth.<variant>.<userModel>.unknown.ssoLogin` | `POST /{variant}/auth/sso/login` | Initiate SSO login flow. |
-| `auth.<variant>.<userModel>.unknown.ssoCallback` | `POST /{variant}/auth/sso/callback` | Handle identity provider SSO callback. |
-| `auth.<variant>.<userModel>.unknown.ssoMetadata` | `GET /{variant}/auth/sso/metadata` | Export SAML SP metadata (when SAML provider configured). |
-| `auth.<variant>.<userModel>.unknown.ssoToken` | `POST /{variant}/auth/sso/token` | Exchange SSO authorization code for token. |
+| `auth.<variant>.users.unknown.me` | `GET /api/auth/me` | Fetch authenticated user profile. |
+| `auth.<variant>.users.unknown.meUpdate` | `PATCH /api/auth/me` | Update authenticated user profile. |
+| `auth.<variant>.users.unknown.meDelete` | `DELETE /api/auth/me` | Delete authenticated user account. |
+| `auth.<variant>.users.unknown.register` | `POST /api/auth/register` | Register a new email/password account. |
+| `auth.<variant>.users.unknown.login` | `POST /api/auth/login` | Authenticate with email and password. |
+| `auth.<variant>.users.unknown.logout` | `POST /api/auth/logout` | Sign out and revoke the current session. |
+| `auth.<variant>.users.unknown.passwordChange` | `POST /api/auth/password/change` | Update account password. |
+| `auth.<variant>.users.unknown.passwordForgot` | `POST /api/auth/password/forgot` | Request password reset OTP (requires email integration). |
+| `auth.<variant>.users.unknown.passwordReset` | `POST /api/auth/password/reset` | Reset password with OTP. |
+| `auth.<variant>.users.unknown.verifyEmailSend` | `POST /api/auth/verify-email/send` | Send or resend email verification OTP. |
+| `auth.<variant>.users.unknown.verifyEmail` | `POST /api/auth/verify-email` | Verify email address with OTP. |
+| `auth.<variant>.users.unknown.emailChangeRequest` | `POST /api/auth/email/change` | Request email address change confirmation. |
+| `auth.<variant>.users.unknown.ssoSignIn` | `POST /api/auth/sso/:provider` | Initiate social SSO login flow. |
+| `auth.<variant>.users.unknown.ssoCallback` | `GET /api/auth/sso/callback/:id` | Handle social provider OAuth callback. |
+| `auth.<variant>.users.unknown.jwtToken` | `GET /api/auth/token` | Mint a signed JWT from the active session. |
+| `auth.<variant>.users.unknown.jwtJwks` | `GET /api/auth/jwks` | Serve public JWKS keys for JWT verification. |
+| `auth.<variant>.users.unknown.apiKeysCreate` | `POST /api/auth/api-keys` | Create a per-user API key. |
+| `auth.<variant>.users.unknown.mfaEnable` | `POST /api/auth/mfa/enable` | Enable two-factor authentication (TOTP / OTP). |
 
 ### 4. Custom Endpoints (`custom`)
 
@@ -137,7 +136,7 @@ Controls whether ROSS registers the route in the HTTP router. Setting `enabled: 
 
 :::warning[Default Protection for Auth User Models]
 
-When authentication is enabled with an identity provider (`up-auth` or `sso`), all auto-generated CRUD routes for the auth user model (e.g. `model.v1.users.*`) are **disabled by default** (`enabled: false`). This safeguard prevents accidental exposure of user credentials and password hashes through generic CRUD endpoints.
+When authentication is enabled (`authentication.enabled: true`), all auto-generated CRUD routes for the `users` model (e.g. `model.v1.users.*`) are **disabled by default** (`enabled: false`). This safeguard prevents accidental exposure of user accounts and sensitive fields through generic CRUD endpoints.
 
 If your application needs administrative user management routes, you must explicitly enable each route:
 

@@ -89,6 +89,7 @@ const getDefaultModelConfig = (): Record<string, ModelConfig> => {
 const validBaseConfig: AppConfig = {
   application: {
     name: 'Test App',
+    baseURL: 'http://localhost:3000',
     logLevel: 'info',
   },
   docs: {

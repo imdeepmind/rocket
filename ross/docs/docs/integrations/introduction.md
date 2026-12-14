@@ -43,14 +43,14 @@ Every integration follows the same shape:
 
 ## What the email integration powers
 
-ROSS sends email only for account and security flows that are driven by one-time passwords (OTPs). See [Password authentication](../authentication/up-auth.md) for the auth configuration behind these routes:
+ROSS sends email only for account and security flows that are driven by one-time passwords (OTPs). See [Email & Password](../authentication/email-password.md) and [MFA](../authentication/mfa.md) for the auth configuration behind these routes:
 
-| Flow | Routes (default `v1` variant) | Enabled when |
+| Flow | Routes | Enabled when |
 | --- | --- | --- |
-| Forgot password | `POST /api/v1/auth/forgot-password`, `/forgot-password/verify/otp`, `/forgot-password/resend/otp` | `integrations.email` is configured |
-| Login MFA | `POST /api/v1/auth/login`, `/login/verify/otp`, `/login/resend/otp` | `integrations.email` and the `up-auth` provider has `config.mfaRequired: true` |
-| Registration verification | `POST /api/v1/auth/register`, `/register/verify/otp`, `/register/resend/otp` | `integrations.email` and `up-auth` is configured |
-| Email change | `PATCH /api/v1/auth/user/email` | `integrations.email` and `up-auth` is configured |
+| Forgot password | `POST /api/auth/password/forgot`, `/api/auth/password/reset` | `integrations.email` and `emailAndPassword.enabled: true` |
+| Login MFA | `POST /api/auth/mfa/otp/send`, `/api/auth/mfa/otp/verify` | `integrations.email` and `mfa.enabled: true` |
+| Registration verification | `POST /api/auth/verify-email/send`, `/api/auth/verify-email` | `integrations.email` and `emailAndPassword.enabled: true` |
+| Email change | `POST /api/auth/email/change` | `integrations.email` and `emailAndPassword.enabled: true` |
 
 Each OTP email contains:
 
@@ -72,14 +72,13 @@ It depends on your authentication configuration:
 
 | Your authentication setup | Email integration |
 | --- | --- |
-| Authentication disabled or SSO-only | Not needed |
-| `up-auth` (with or without `mfaRequired: true`) | **Required** (validation fails otherwise) |
+| Authentication disabled or social/API-key only | Not needed |
+| `emailAndPassword.enabled: true` or `mfa.enabled: true` | **Required** (validation fails otherwise) |
 
 If you omit `integrations.email`:
 
 - ROSS does not register the `communicate` plugin or the `app.communicate` decorator.
-- Email-dependent routes are not mounted, so requests to them return `404 Not Found`.
-- Configuration validation rejects `up-auth` (`isVerifiedField` and `mfaRequired: true`) with an explicit error that the integration must be configured.
+- Configuration validation rejects `emailAndPassword.enabled: true` and `mfa.enabled: true` with an explicit error that `integrations.email` must be configured.
 
 ## Secrets and environment variables
 

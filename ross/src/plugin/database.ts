@@ -11,6 +11,7 @@ export default fp(async (fastify: FastifyInstance) => {
     url: dbConfig.connection.url,
     timeout: dbConfig.timeout,
     allowDdl: false,
+    models: fastify.appConfig.data?.models,
   });
 
   fastify.decorate('db', dbInstance);

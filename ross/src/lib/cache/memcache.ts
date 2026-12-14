@@ -52,6 +52,30 @@ export function createMemcacheCache(
         await client.set(key, encoded);
       }
     },
+    async getAndDelete<T>(key: string) {
+      const {value} = await client.get(key);
+      if (value !== null) {
+        await client.delete(key);
+      }
+      return decodeCacheValue<T>(value);
+    },
+    async increment(key: string, ttlSeconds: number) {
+      const {value} = await client.get(key);
+      const existing = decodeCacheValue<{count: number; expiresAt: number}>(
+        value,
+      );
+      const now = Date.now();
+      const entry =
+        !existing || existing.expiresAt <= now
+          ? {count: 1, expiresAt: now + ttlSeconds * 1000}
+          : {count: existing.count + 1, expiresAt: existing.expiresAt};
+      const remainingTtl = Math.max(
+        1,
+        Math.ceil((entry.expiresAt - now) / 1000),
+      );
+      await client.set(key, encodeCacheValue(entry), {expires: remainingTtl});
+      return entry.count;
+    },
     async delete(key: string) {
       await client.delete(key);
     },

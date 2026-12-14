@@ -1,4 +1,15 @@
-import {DBEngine} from '@/interfaces/config';
+import {BetterSQLite3Database} from 'drizzle-orm/better-sqlite3';
+import {MySql2Database} from 'drizzle-orm/mysql2';
+import {NodePgDatabase} from 'drizzle-orm/node-postgres';
+
+import {AnyDrizzleTable} from '@/lib/database/schema';
+
+import {DBEngine, ResolvedModelConfig} from '@/interfaces/config';
+
+export type DrizzleBuilder =
+  | NodePgDatabase<Record<string, never>>
+  | BetterSQLite3Database<Record<string, never>>
+  | MySql2Database<Record<string, never>>;
 
 export interface CreateDatabaseClientOptions {
   engine: DBEngine;
@@ -6,6 +17,7 @@ export interface CreateDatabaseClientOptions {
   timeout?: number;
   allowDdl?: boolean;
   multipleStatements?: boolean;
+  models?: Record<string, ResolvedModelConfig>;
 }
 
 export interface TransactionClient {
@@ -25,6 +37,8 @@ export interface DatabaseQuery {
   ): Promise<{changes: number; rows: Q[]}>;
   close: () => Promise<void>;
   beginTransaction(): Promise<TransactionClient>;
+  builder: DrizzleBuilder;
+  tables: Record<string, AnyDrizzleTable>;
 }
 
 export interface DatabaseErrorLike {

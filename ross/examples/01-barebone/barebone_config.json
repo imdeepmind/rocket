@@ -1,6 +1,7 @@
 {
   "application": {
-    "name": "Barebone API"
+    "name": "Barebone API",
+    "baseURL": "http://localhost:3000"
   },
   "data": {
     "models": {

@@ -1,171 +1,131 @@
 ---
-sidebar_position: 6
+sidebar_position: 4
 ---
 
-# API Key
+# API Keys
 
-The `api-key` provider authenticates requests with a single shared key instead of a user identity. It is intended for machine-to-machine access, internal tooling, and trusted integrations where per-user accounts and JWTs add no value.
+ROSS supports **per-user API keys** powered by Better Auth's [`@better-auth/api-key` plugin](https://www.better-auth.com/docs/plugins/api-key). Signed-in users (whether authenticated with email/password or social SSO) can create, list, inspect, update, and revoke their own API keys, and use them to authenticate API requests via the `x-api-key` header.
 
-Unlike `up-auth` and `sso`, the API key provider:
-
-- has no user model and creates no identities,
-- never issues an access token,
-- exposes no auth routes,
-- cannot be combined with any identity provider,
-- cannot be used when RBAC is enabled.
-
-Requests are accepted when they carry the configured key in the `x-api-key` header.
+Because every API key belongs to a user account, RBAC permissions and user roles apply automatically.
 
 ## Configuration
 
 ```json
 {
-  "authentication": {
-    "enabled": true,
-    "providers": [
-      {
-        "type": "api-key",
-        "config": {
-          "key": "env:ROSS_API_KEY"
-        }
-      }
-    ]
-  }
-}
-```
-
-### Provider fields
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `type` | `"api-key"` | **Yes** | Provider identifier. |
-| `config.key` | `string` | **Yes** | The shared secret. Minimum one character. |
-
-Rules enforced at startup:
-
-- At most one `api-key` provider is allowed.
-- `api-key` cannot be combined with `up-auth` or `sso`.
-- `jwtSecret` must **not** be present when only `api-key` is configured.
-- `userModel` is not used. There is no identity table.
-- `rbac.enabled: true` is rejected: RBAC needs per-user roles, which a shared key cannot provide.
-
-A valid minimal configuration therefore needs only `enabled` and `providers`. `jwtSecret` must be absent, and `userModel` / `accessTokenExpiration` / `refreshTokenExpiration` / `sessionStorage` have no effect.
-
-## Using the key
-
-Send the key on every request to a protected endpoint:
-
-```http
-GET /api/v1/posts
-x-api-key: your-shared-secret
-```
-
-The key applies to:
-
-- Generated model, search, and aggregate APIs whose API policy has `authorization: true`.
-- Custom endpoints whose policy has `authorization: true`.
-- Any route that runs the authentication check.
-
-It does not apply to auth routes, because none are mounted. Routes such as `/api/v1/auth/providers`, `/api/v1/auth/login`, and `/api/v1/auth/user/me` return `404 Not Found`.
-
-A missing or incorrect key returns:
-
-```json
-{
-  "code": 401,
-  "message": "Invalid or expired authentication token",
-  "data": null
-}
-```
-
-## Protecting endpoints
-
-API policies default `authorization` to the value of `authentication.enabled`, so enabling the provider protects the generated APIs that use authorization. You can also opt individual endpoints in or out:
-
-```json
-{
-  "authentication": {
-    "enabled": true,
-    "providers": [
-      {
-        "type": "api-key",
-        "config": {"key": "env:ROSS_API_KEY"}
-      }
-    ]
+  "application": {
+    "name": "My API",
+    "baseURL": "https://api.example.com"
   },
-  "apis": {
-    "model.v1.posts.unknown.getAll": {"authorization": true},
-    "model.v1.posts.unknown.insert": {"authorization": true},
-    "custom.v1.all.unknown.healthSummary": {"authorization": false}
-  }
-}
-```
-
-`custom.v1.all.unknown.healthSummary` stays public; the model routes require the key.
-
-## OpenAPI
-
-When authentication resolves to an API key, the generated OpenAPI document advertises a single security scheme:
-
-```json
-{
-  "components": {
-    "securitySchemes": {
-      "apiKeyAuth": {
-        "type": "apiKey",
-        "name": "x-api-key",
-        "in": "header"
+  "authentication": {
+    "enabled": true,
+    "secret": "env:BETTER_AUTH_SECRET",
+    "providers": {
+      "emailAndPassword": {
+        "enabled": true
       }
+    },
+    "apiKey": {
+      "enabled": true,
+      "defaultExpiresIn": "30d",
+      "prefix": "rk_"
     }
   }
 }
 ```
 
-Swagger UI's **Authorize** dialog accepts the key and applies it to documented protected operations.
+### Fields
 
-## Custom functions
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `enabled` | `boolean` | No | `false` | Enables API key endpoints and `x-api-key` authentication. |
+| `defaultExpiresIn` | `string` | No | — | Default expiration duration applied when `expiresIn` is omitted (`^[1-9]\d*[smhd]$`). |
+| `prefix` | `string` | No | — | Optional prefix prepended to generated keys (for example `"rk_"`). |
 
-Because there is no JWT, `request.user` is never populated and `request.authenticate()` only verifies the header. Custom functions should rely on the API policy:
+## Endpoints
+
+| Method | Path | Auth Required | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/api-keys` | Yes | Create a new API key. Returns the plaintext `key` once. |
+| `GET` | `/api/auth/api-keys` | Yes | List API keys owned by the signed-in user. |
+| `GET` | `/api/auth/api-keys/:id` | Yes | Get details for a single API key (without plaintext `key`). |
+| `PATCH` | `/api/auth/api-keys/:id` | Yes | Update key `name`, `enabled`, or `metadata`. |
+| `DELETE` | `/api/auth/api-keys/:id` | Yes | Permanently delete (revoke) an API key. |
+
+## Usage Examples
+
+### 1. Create an API key (`POST /api/auth/api-keys`)
+
+Sign in first (via `/api/auth/login` or `/api/auth/sso/:provider`), then create a key:
+
+```bash
+curl -s -b cookies.txt -X POST 'http://localhost:3000/api/auth/api-keys' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "CI Deploy Key",
+    "expiresIn": 2592000,
+    "metadata": {
+      "environment": "production"
+    }
+  }'
+```
+
+Response (`200 OK`):
 
 ```json
 {
-  "apis": {
-    "custom.v1.all.unknown.runExport": {"authorization": true}
+  "code": 200,
+  "message": "API key created successfully",
+  "data": {
+    "id": "key_01J...",
+    "name": "CI Deploy Key",
+    "start": "rk_8fA1",
+    "prefix": "rk_",
+    "key": "rk_8fA1...",
+    "enabled": true,
+    "expiresAt": "2026-02-14T10:30:00.000Z",
+    "metadata": {
+      "environment": "production"
+    }
   }
 }
 ```
 
-The handler runs only after the key check succeeds:
+Store `data.key` securely—the full secret is only returned at creation time.
 
-```typescript
-import type {FastifyInstance, FastifyRequest} from 'fastify';
+### 2. Authenticate requests with `x-api-key`
 
-export async function runExport(
-  _request: FastifyRequest,
-  app: FastifyInstance,
-) {
-  const rows = await app.db.query('SELECT * FROM "orders";');
+```bash
+curl -s 'http://localhost:3000/api/auth/me' \
+  -H 'x-api-key: rk_8fA1...'
+```
 
-  return {rows: rows.rows};
+Response (`200 OK`):
+
+```json
+{
+  "code": 200,
+  "message": "Session retrieved successfully",
+  "data": {
+    "user": {
+      "id": "usr_01J...",
+      "name": "Jane Doe",
+      "email": "jane@example.com",
+      "role": "admin"
+    }
+  }
 }
 ```
 
-`app.jwt` is not registered, so token signing and verification are unavailable. If a custom function needs to know *who* called it, an API key is the wrong provider; use `up-auth` or SSO.
+### 3. List, update, and revoke keys
 
-## Rotation
+```bash
+curl -s -b cookies.txt 'http://localhost:3000/api/auth/api-keys'
 
-The key is compared with the value resolved at startup, so rotating it requires a restart:
+curl -s -b cookies.txt -X PATCH 'http://localhost:3000/api/auth/api-keys/key_01J...' \
+  -H 'Content-Type: application/json' \
+  -d '{ "enabled": false }'
 
-1. Update the secret referenced by `env:ROSS_API_KEY` (or the literal value).
-2. Restart ROSS.
+curl -s -b cookies.txt -X DELETE 'http://localhost:3000/api/auth/api-keys/key_01J...'
+```
 
-There is no grace period and no key list, so plan rotations with the client teams that hold the key.
-
-## Security notes
-
-- Treat the key as a password. Store it in a secret manager and inject it with `env:`.
-- The key is redacted as `***` when ROSS prints the resolved configuration.
-- API-key authentication proves possession of the key, not the identity of a person. It provides no user-level audit trail, roles, or ownership.
-- Use TLS. A shared key is replayable by anyone who observes it.
-- Do not expose a key-authenticated endpoint to browsers: any frontend bundle containing the key distributes it to every visitor.
-- Prefer `up-auth` or SSO for end-user traffic, and reserve API keys for trusted server-to-server callers.
+Passing a revoked, disabled, expired, or invalid `x-api-key` on a protected route returns `401 Unauthorized`.

@@ -55,6 +55,7 @@ function createModelConfig(
   return {
     application: {
       name: `Rocket E2E - Migrations ${engine}`,
+      baseURL: 'http://localhost:3000',
       logLevel: 'warn',
     },
     infrastructure: {
@@ -468,7 +469,9 @@ test.describe.serial('PostgreSQL Custom Migrations', () => {
 
     let server: E2EServer | undefined;
     try {
-      server = await createE2EServer(config, {dangerouslyAllowDdl: true});
+      server = await createE2EServer(config, {
+        dangerouslyAllowDdl: true,
+      });
 
       const res = await server.request.get(`/api/v1/${tableName}/`);
       expect(res.status()).toBe(200);
@@ -656,7 +659,9 @@ test.describe.serial('MySQL Custom Migrations', () => {
 
     let server: E2EServer | undefined;
     try {
-      server = await createE2EServer(config, {dangerouslyAllowDdl: true});
+      server = await createE2EServer(config, {
+        dangerouslyAllowDdl: true,
+      });
 
       const res = await server.request.get(`/api/v1/${tableName}/`);
       expect(res.status()).toBe(200);

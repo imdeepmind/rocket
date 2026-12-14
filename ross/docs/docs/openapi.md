@@ -108,9 +108,9 @@ Swagger UI is mounted at the root URL (e.g. `http://localhost:3000/docs`), outsi
 
 ROSS automatically synchronizes your OpenAPI security configuration with your active authentication setup in `authentication`:
 
-### 1. JWT Bearer Authentication
+### 1. Bearer Authentication (Session Token or JWT)
 
-When using username/password (`up-auth`) or Single Sign-On (`sso`), ROSS registers an HTTP Bearer security scheme in OpenAPI:
+When `authentication.delivery` allows Bearer tokens (omitted for JWTs, or `"bearer"` / `"both"` for session tokens and JWTs), ROSS registers an HTTP Bearer security scheme in OpenAPI:
 
 ```json
 {
@@ -128,9 +128,9 @@ When using username/password (`up-auth`) or Single Sign-On (`sso`), ROSS registe
 
 In Swagger UI, click the green **Authorize** button at the top right, enter your JWT access token, and all subsequent "Try it out" requests will include the `Authorization: Bearer <token>` header automatically.
 
-### 2. Static API Key Authentication
+### 2. Per-User API Key Authentication
 
-When using static API key authentication (`authentication.providers: [{ "type": "api-key" }]`), ROSS registers an API Key header scheme:
+When API keys are enabled (`authentication.apiKey.enabled: true`), ROSS registers an API Key header scheme:
 
 ```json
 {

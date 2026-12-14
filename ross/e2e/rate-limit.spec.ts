@@ -16,6 +16,7 @@ function getRateLimitConfig(
   return {
     application: {
       name: 'Rocket E2E - Rate Limit',
+      baseURL: 'http://localhost:3000',
       logLevel: 'warn',
       rateLimit: rateLimitConfig ?? {
         enabled: true,
@@ -328,6 +329,7 @@ test.describe('Rate Limiting (Default Configuration)', () => {
     const config: AppConfigInput = {
       application: {
         name: 'Rocket E2E - Rate Limit Default',
+        baseURL: 'http://localhost:3000',
         logLevel: 'warn',
         // rateLimit omitted intentionally
       },

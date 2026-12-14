@@ -1,0 +1,8 @@
+{
+  "label": "Social SSO",
+  "position": 6,
+  "link": {
+    "type": "generated-index",
+    "description": "Configure OAuth 2.0 and OIDC social sign-in providers powered by Better Auth."
+  }
+}

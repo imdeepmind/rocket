@@ -1,6 +1,7 @@
 {
   "application": {
     "name": "Rocket OSS",
+    "baseURL": "http://localhost:3000",
     "logLevel": "debug",
     "rateLimit": {
       "enabled": true,
@@ -85,29 +86,30 @@
   "data": {
     "models": {
       "users": {
-        "timestamps": true,
+        "timestamps": false,
+        "disableModelAPIs": false,
         "fields": {
           "id": {
-            "type": "integer",
+            "type": "string",
             "primaryKey": true,
-            "autoIncrement": true,
+            "autoIncrement": false,
             "nullable": false,
-            "unique": true,
+            "unique": false,
             "secret": false,
-            "apis": [
-              "edit",
-              "delete"
-            ],
-            "query": [
-              "gte"
-            ],
-            "aggregations": [
-              "count",
-              "avg",
-              "max",
-              "min",
-              "sum"
-            ]
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "name": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
           },
           "email": {
             "type": "string",
@@ -116,58 +118,66 @@
             "nullable": false,
             "unique": true,
             "secret": false,
-            "apis": [
-              "search",
-              "index"
-            ],
-            "query": [
-              "eq",
-              "sort"
-            ],
-            "aggregations": [
-              "count"
-            ]
-          },
-          "password": {
-            "type": "string",
-            "primaryKey": false,
-            "autoIncrement": false,
-            "nullable": false,
-            "unique": false,
-            "secret": true,
             "apis": [],
             "query": [],
             "aggregations": []
           },
-          "provider": {
-            "type": "string",
+          "emailVerified": {
+            "type": "boolean",
             "primaryKey": false,
             "autoIncrement": false,
             "nullable": false,
             "unique": false,
             "secret": false,
             "apis": [],
-            "query": [
-              "eq"
-            ],
+            "query": [],
             "aggregations": [],
-            "default": "up-auth"
+            "default": false
           },
-          "name": {
+          "image": {
             "type": "string",
             "primaryKey": false,
             "autoIncrement": false,
             "nullable": true,
             "unique": false,
             "secret": false,
-            "apis": [
-              "search",
-              "index"
-            ],
-            "query": [
-              "sort"
-            ],
+            "apis": [],
+            "query": [],
             "aggregations": []
+          },
+          "createdAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "updatedAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "twoFactorEnabled": {
+            "type": "boolean",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": [],
+            "default": false
           },
           "isActive": {
             "type": "boolean",
@@ -207,15 +217,8 @@
           }
         },
         "indexes": {
-          "email_unique": {
+          "active_idx": {
             "fields": [
-              "email"
-            ],
-            "unique": true
-          },
-          "name_active": {
-            "fields": [
-              "name",
               "isActive"
             ],
             "unique": false
@@ -225,6 +228,7 @@
       },
       "posts": {
         "timestamps": false,
+        "disableModelAPIs": false,
         "fields": {
           "id": {
             "type": "integer",
@@ -267,7 +271,7 @@
             "aggregations": []
           },
           "userId": {
-            "type": "integer",
+            "type": "string",
             "primaryKey": false,
             "autoIncrement": false,
             "nullable": false,
@@ -352,16 +356,481 @@
               "type": "string"
             },
             "userId": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string"
             }
+          }
+        }
+      },
+      "sessions": {
+        "timestamps": false,
+        "disableModelAPIs": true,
+        "fields": {
+          "id": {
+            "type": "string",
+            "primaryKey": true,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "expiresAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "token": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": true,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "createdAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "updatedAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "ipAddress": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "userAgent": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "userId": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          }
+        },
+        "indexes": {
+          "idx_session_userId": {
+            "fields": [
+              "userId"
+            ],
+            "unique": false
+          }
+        },
+        "relations": {
+          "fk_session_user": {
+            "type": "belongsTo",
+            "model": "users",
+            "localField": "userId",
+            "foreignField": "id",
+            "onDelete": "cascade"
+          }
+        }
+      },
+      "accounts": {
+        "timestamps": false,
+        "disableModelAPIs": true,
+        "fields": {
+          "id": {
+            "type": "string",
+            "primaryKey": true,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "accountId": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "providerId": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "userId": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "accessToken": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": true,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "refreshToken": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": true,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "idToken": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": true,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "accessTokenExpiresAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "refreshTokenExpiresAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "scope": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "password": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": true,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "createdAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "updatedAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          }
+        },
+        "indexes": {
+          "idx_account_userId": {
+            "fields": [
+              "userId"
+            ],
+            "unique": false
+          }
+        },
+        "relations": {
+          "fk_account_user": {
+            "type": "belongsTo",
+            "model": "users",
+            "localField": "userId",
+            "foreignField": "id",
+            "onDelete": "cascade"
+          }
+        }
+      },
+      "verifications": {
+        "timestamps": false,
+        "disableModelAPIs": true,
+        "fields": {
+          "id": {
+            "type": "string",
+            "primaryKey": true,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "identifier": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "value": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "expiresAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "createdAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "updatedAt": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          }
+        },
+        "indexes": {
+          "idx_verification_identifier": {
+            "fields": [
+              "identifier"
+            ],
+            "unique": false
+          }
+        },
+        "relations": {}
+      },
+      "twoFactors": {
+        "timestamps": false,
+        "disableModelAPIs": true,
+        "fields": {
+          "id": {
+            "type": "string",
+            "primaryKey": true,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "secret": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": true,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "backupCodes": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": true,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "userId": {
+            "type": "string",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          },
+          "verified": {
+            "type": "boolean",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": [],
+            "default": true
+          },
+          "failedVerificationCount": {
+            "type": "integer",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": false,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": [],
+            "default": 0
+          },
+          "lockedUntil": {
+            "type": "datetime",
+            "primaryKey": false,
+            "autoIncrement": false,
+            "nullable": true,
+            "unique": false,
+            "secret": false,
+            "apis": [],
+            "query": [],
+            "aggregations": []
+          }
+        },
+        "indexes": {
+          "idx_twoFactor_secret": {
+            "fields": [
+              "secret"
+            ],
+            "unique": false
+          },
+          "idx_twoFactor_userId": {
+            "fields": [
+              "userId"
+            ],
+            "unique": false
+          }
+        },
+        "relations": {
+          "fk_twoFactor_user": {
+            "type": "belongsTo",
+            "model": "users",
+            "localField": "userId",
+            "foreignField": "id",
+            "onDelete": "cascade"
           }
         }
       }
     }
   },
   "apis": {
-    "aggregate.admin.users.id.getAggregation": {
+    "aggregate.admin.posts.userId.getAggregation": {
       "webhooks": [
         {
           "url": "https://example.com",
@@ -421,8 +890,7 @@
         "*"
       ],
       "supportedQueries": [
-        "eq",
-        "sort"
+        "eq"
       ]
     },
     "custom.test.all.unknown.updatePostTitle": {
@@ -441,7 +909,7 @@
     "custom.test.all.unknown.echoData": {
       "authorization": false
     },
-    "aggregate.test.users.email.getAggregation": {
+    "aggregate.test.posts.decimalNumber.getAggregation": {
       "supportedAggregations": [
         "count"
       ]
@@ -585,28 +1053,17 @@
   },
   "authentication": {
     "enabled": true,
-    "jwtSecret": "your-super-secret-key-must-be-long-enough",
-    "accessTokenExpiration": "15m",
-    "refreshTokenExpiration": "7d",
-    "sessionStorage": "db",
-    "userModel": {
-      "modelName": "users",
-      "idField": "id",
-      "providerField": "provider"
-    },
-    "providers": [
-      {
-        "type": "up-auth",
-        "config": {
-          "fields": {
-            "emailField": "email",
-            "passwordField": "password",
-            "isVerifiedField": "isActive"
-          },
-          "mfaRequired": true
-        }
+    "secret": "your-super-secret-key-must-be-long-enough",
+    "delivery": "cookie",
+    "providers": {
+      "emailAndPassword": {
+        "enabled": true,
+        "requireEmailVerification": false
       }
-    ]
+    },
+    "mfa": {
+      "enabled": true
+    }
   },
   "integrations": {
     "email": {
@@ -614,7 +1071,7 @@
     }
   },
   "apiVariants": {
-    "aggregate.test.users.id.getAggregation": {
+    "aggregate.test.posts.userId.getAggregation": {
       "variants": [
         "admin"
       ]
@@ -622,7 +1079,6 @@
   },
   "rbac": {
     "enabled": true,
-    "modelName": "users",
     "roleField": "role",
     "defaultRole": "viewer",
     "roles": {

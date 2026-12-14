@@ -33,7 +33,7 @@ test('full config fixture resolves to the checked-in golden snapshot', () => {
 
 test('barebone config resolves and validates in dev', () => {
   const raw: AppConfigInput = {
-    application: {name: 'Barebone API'},
+    application: {name: 'Barebone API', baseURL: 'http://localhost:3000'},
     data: {
       models: {
         notes: {
@@ -75,7 +75,7 @@ test('barebone config resolves and validates in dev', () => {
 
 test('passes dangerouslyAllowDDL through to resolved config', () => {
   const raw: AppConfigInput = {
-    application: {name: 'Pipeline Test'},
+    application: {name: 'Pipeline Test', baseURL: 'http://localhost:3000'},
     infrastructure: {
       database: {
         engine: 'postgres',
@@ -132,7 +132,10 @@ test('resolves the SendGrid apiKey from the environment', () => {
   vi.stubEnv('SENDGRID_API_KEY', 'SG.resolved-from-env');
 
   const raw: AppConfigInput = {
-    application: {name: 'SendGrid Pipeline Test'},
+    application: {
+      name: 'SendGrid Pipeline Test',
+      baseURL: 'http://localhost:3000',
+    },
     data: {
       models: {
         notes: {

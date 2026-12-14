@@ -8,6 +8,9 @@ case "${1:-help}" in
   dev)
     npm run dev -- dev -c example_config.json
     ;;
+  migrate)
+    npm run dev -- migrate -c example_config.json
+    ;;
   coverage)
     npm run coverage
     ;;

@@ -9,33 +9,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import cachePlugin from '@/plugin/cache';
 import communicatePlugin from '@/plugin/communicate';
 import corsPlugin from '@/plugin/cors';
-import otpPlugin from '@/plugin/otp';
 import rateLimitPlugin from '@/plugin/rate-limit';
 import {startServer} from '@/server';
 import {createServer} from '@/index';
 
 import {resolveConfig} from '@/lib/config/resolve';
 
-import {registerEmailChangeRoute} from '@/routes/auth/change-email';
-import {registerChangePasswordRoute} from '@/routes/auth/change-password';
-import {registerDeleteMeRoute} from '@/routes/auth/delete-me';
-import {registerEditMeRoute} from '@/routes/auth/edit-me';
-import {registerForgotPasswordRoute} from '@/routes/auth/forgot-password';
-import {registerLoginRoute} from '@/routes/auth/login';
-import {registerMeRoute} from '@/routes/auth/me';
-import {
-  registerForgotPasswordOtpVerifyRoute,
-  registerLoginOtpVerifyRoute,
-  registerRegistrationOtpVerifyRoute,
-} from '@/routes/auth/otp-verify';
-import {registerProvidersRoute} from '@/routes/auth/providers';
-import {registerRegistrationRoute} from '@/routes/auth/registration';
-import {
-  registerForgotPasswordResendOtpRoute,
-  registerLoginResendOtpRoute,
-  registerRegistrationResendOtpRoute,
-} from '@/routes/auth/resend-otp';
-import {registerSsoRoutes} from '@/routes/auth/sso';
 import {registerHealthRoute} from '@/routes/health';
 import {registerRoutes} from '@/routes/index';
 
@@ -45,8 +24,6 @@ import {
   AppConfigInput,
   ResolvedAppConfig,
 } from '@/interfaces/config';
-
-import {NODE_CACHE_OTP_WARNING, NODE_CACHE_SESSION_WARNING} from '@/constants';
 
 vi.mock('fastify', () => {
   let appConfig: ResolvedAppConfig | undefined;
@@ -114,54 +91,6 @@ vi.mock('@/routes/auth/registration', () => ({
   registerRegistrationRoute: vi.fn(),
 }));
 
-vi.mock('@/routes/auth/login', () => ({
-  registerLoginRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/change-password', () => ({
-  registerChangePasswordRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/forgot-password', () => ({
-  registerForgotPasswordRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/otp-verify', () => ({
-  registerForgotPasswordOtpVerifyRoute: vi.fn(),
-  registerLoginOtpVerifyRoute: vi.fn(),
-  registerRegistrationOtpVerifyRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/resend-otp', () => ({
-  registerForgotPasswordResendOtpRoute: vi.fn(),
-  registerLoginResendOtpRoute: vi.fn(),
-  registerRegistrationResendOtpRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/me', () => ({
-  registerMeRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/delete-me', () => ({
-  registerDeleteMeRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/edit-me', () => ({
-  registerEditMeRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/change-email', () => ({
-  registerEmailChangeRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/providers', () => ({
-  registerProvidersRoute: vi.fn(),
-}));
-
-vi.mock('@/routes/auth/sso', () => ({
-  registerSsoRoutes: vi.fn(),
-}));
-
 vi.mock('@/lib/server/welcome', () => ({
   showWelcomeScreen: vi.fn(),
 }));
@@ -169,6 +98,7 @@ vi.mock('@/lib/server/welcome', () => ({
 const mockConfig: AppConfig = {
   application: {
     name: 'Test App',
+    baseURL: 'http://localhost:3000',
     logLevel: 'info',
   },
   infrastructure: {
@@ -240,14 +170,6 @@ describe('Server', () => {
     await startServer(resolve(mockConfig, mode, cliOptions));
   };
 
-  const runLastOnListenHook = async () => {
-    const hooks = mockApp.getHook('onListen');
-    const hook = hooks?.[hooks.length - 1];
-    if (hook) {
-      await (hook as () => unknown)();
-    }
-  };
-
   it('should initialize fastify with correct logger based on configuration', async () => {
     const fastifyMock = vi.mocked(Fastify);
     await startServer(resolve(mockConfig, 'dev'));
@@ -276,7 +198,11 @@ describe('Server', () => {
     const fastifyMock = vi.mocked(Fastify);
     const customConfig: AppConfig = {
       ...mockConfig,
-      application: {name: 'Test App', logLevel: 'warn'},
+      application: {
+        name: 'Test App',
+        baseURL: 'http://localhost:3000',
+        logLevel: 'warn',
+      },
     };
 
     await startServer(resolve(customConfig, 'prod'));
@@ -719,6 +645,7 @@ describe('Server', () => {
         ...mockConfig,
         application: {
           name: 'Test App',
+          baseURL: 'http://localhost:3000',
           logLevel: 'info',
           rateLimit: {
             enabled: true,
@@ -752,6 +679,7 @@ describe('Server', () => {
         ...mockConfig,
         application: {
           name: 'Test App',
+          baseURL: 'http://localhost:3000',
           logLevel: 'info',
           rateLimit: {
             enabled: false,
@@ -777,6 +705,7 @@ describe('Server', () => {
         ...mockConfig,
         application: {
           name: 'Test App',
+          baseURL: 'http://localhost:3000',
           logLevel: 'info',
           cors: {
             enabled: true,
@@ -809,6 +738,7 @@ describe('Server', () => {
         ...mockConfig,
         application: {
           name: 'Test App',
+          baseURL: 'http://localhost:3000',
           logLevel: 'info',
           cors: {
             enabled: false,
@@ -830,422 +760,17 @@ describe('Server', () => {
     it('should register auth plugin when auth is configured', async () => {
       const configWithAuth: AppConfig = {
         ...mockConfig,
+        data: {models: {}},
         authentication: {
           enabled: true,
-          jwtSecret: 'this-will-never-be-used',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
+          secret: 'this-will-never-be-used-and-is-at-least-32-chars!',
         },
       };
 
       const registerMock = mockApp.register;
       await startServer(resolve(configWithAuth, 'dev'));
 
-      // Our startServer calls register(authPlugin) if config.auth is present
-      expect(registerMock).toHaveBeenCalledWith(
-        expect.any(Function), // authPlugin
-      );
-    });
-
-    it('should register otp plugin when auth is up-auth with mfaRequired', async () => {
-      const configWithMfa: AppConfig = {
-        ...mockConfig,
-        infrastructure: {
-          ...mockConfig.infrastructure,
-          cache: {
-            engine: 'redis',
-            connection: {url: 'redis://localhost:6379'},
-          },
-        },
-        integrations: {
-          email: {
-            provider: 'dummy',
-          },
-        },
-        authentication: {
-          enabled: true,
-          jwtSecret: 'this-is-a-long-enough-secret-key-for-testing',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      };
-
-      const registerMock = mockApp.register;
-      await startServer(resolve(configWithMfa, 'dev'));
-
-      expect(registerMock).toHaveBeenCalledWith(otpPlugin);
-    });
-
-    it('should warn when mfaRequired is enabled without a cache', async () => {
-      const configWithMfa: AppConfig = {
-        ...mockConfig,
-        integrations: {
-          email: {
-            provider: 'dummy',
-          },
-        },
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-                mfaRequired: true,
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithMfa, 'dev'));
-      await runLastOnListenHook();
-
-      expect(mockApp.log.warn).toHaveBeenCalledWith(NODE_CACHE_OTP_WARNING);
-    });
-
-    it('should warn when sessionStorage is cache without a distributed cache', async () => {
-      const configWithCacheSessions: AppConfig = {
-        ...mockConfig,
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret-at-least-32-chars-long!',
-          sessionStorage: 'cache',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithCacheSessions, 'dev'));
-      await runLastOnListenHook();
-
-      expect(mockApp.log.warn).toHaveBeenCalledWith(NODE_CACHE_SESSION_WARNING);
-    });
-
-    it('should warn when isVerifiedField is configured without a cache', async () => {
-      const configWithVerification: AppConfig = {
-        ...mockConfig,
-        integrations: {
-          email: {
-            provider: 'dummy',
-          },
-        },
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithVerification, 'dev'));
-      await runLastOnListenHook();
-
-      expect(mockApp.log.warn).toHaveBeenCalledWith(NODE_CACHE_OTP_WARNING);
-    });
-
-    it('should warn when sessionStorage is cache without a distributed cache', async () => {
-      const configWithCacheSessions: AppConfig = {
-        ...mockConfig,
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret-at-least-32-chars-long!',
-          sessionStorage: 'cache',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithCacheSessions, 'dev'));
-      await runLastOnListenHook();
-
-      expect(mockApp.log.warn).toHaveBeenCalledWith(NODE_CACHE_SESSION_WARNING);
-    });
-
-    it('should not warn when a cache is configured', async () => {
-      const configWithRedis: AppConfig = {
-        ...mockConfig,
-        infrastructure: {
-          ...mockConfig.infrastructure,
-          cache: {
-            engine: 'redis',
-            connection: {url: 'redis://localhost:6379'},
-          },
-        },
-        integrations: {
-          email: {
-            provider: 'dummy',
-          },
-        },
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithRedis, 'dev'));
-
-      expect(mockApp.log.warn).not.toHaveBeenCalled();
-    });
-
-    it('should register auth routes conditionally based on config', async () => {
-      const configWithAll: AppConfig = {
-        ...mockConfig,
-        integrations: {
-          email: {
-            provider: 'dummy',
-          },
-        },
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-                mfaRequired: true,
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithAll, 'dev'));
-
-      expect(registerRegistrationRoute).toHaveBeenCalled();
-      expect(registerLoginRoute).toHaveBeenCalled();
-      expect(registerChangePasswordRoute).toHaveBeenCalled();
-      expect(registerForgotPasswordRoute).toHaveBeenCalled();
-      expect(registerLoginOtpVerifyRoute).toHaveBeenCalled();
-      expect(registerRegistrationOtpVerifyRoute).toHaveBeenCalled();
-      expect(registerForgotPasswordOtpVerifyRoute).toHaveBeenCalled();
-      expect(registerLoginResendOtpRoute).toHaveBeenCalled();
-      expect(registerRegistrationResendOtpRoute).toHaveBeenCalled();
-      expect(registerForgotPasswordResendOtpRoute).toHaveBeenCalled();
-      expect(registerMeRoute).toHaveBeenCalled();
-      expect(registerDeleteMeRoute).toHaveBeenCalled();
-      expect(registerEditMeRoute).toHaveBeenCalled();
-      expect(registerEmailChangeRoute).toHaveBeenCalled();
-    });
-
-    it('should register registration OTP verify, resend, and email change routes for up-auth', async () => {
-      const configWithUpAuth: AppConfig = {
-        ...mockConfig,
-        integrations: {
-          email: {
-            provider: 'dummy',
-          },
-        },
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithUpAuth, 'dev'));
-
-      expect(registerRegistrationOtpVerifyRoute).toHaveBeenCalled();
-      expect(registerRegistrationResendOtpRoute).toHaveBeenCalled();
-      expect(registerEmailChangeRoute).toHaveBeenCalled();
-    });
-
-    it('should not register login OTP verify route when mfa is not required', async () => {
-      const configWithoutMfa: AppConfig = {
-        ...mockConfig,
-        integrations: {
-          email: {
-            provider: 'dummy',
-          },
-        },
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithoutMfa, 'dev'));
-
-      expect(registerLoginOtpVerifyRoute).not.toHaveBeenCalled();
-      expect(registerLoginResendOtpRoute).not.toHaveBeenCalled();
-    });
-
-    it('should not register forgot-password routes when email is not configured', async () => {
-      const configWithoutEmail: AppConfig = {
-        ...mockConfig,
-        authentication: {
-          enabled: true,
-          jwtSecret: 'test-secret',
-          userModel: {
-            modelName: 'users',
-            idField: 'id',
-            providerField: 'provider',
-          },
-          providers: [
-            {
-              type: 'up-auth',
-              config: {
-                fields: {
-                  emailField: 'email',
-                  passwordField: 'password',
-                  isVerifiedField: 'is_active',
-                },
-              },
-            },
-          ],
-        },
-      };
-
-      await startServer(resolve(configWithoutEmail, 'dev'));
-
-      expect(registerForgotPasswordRoute).not.toHaveBeenCalled();
-      expect(registerForgotPasswordOtpVerifyRoute).not.toHaveBeenCalled();
-      expect(registerForgotPasswordResendOtpRoute).not.toHaveBeenCalled();
+      expect(registerMock).toHaveBeenCalledWith(expect.any(Function));
     });
   });
 
@@ -1320,57 +845,5 @@ describe('Server', () => {
       expect(mockApp.listen).not.toHaveBeenCalled();
       expect(mockApp.appConfig?.docs.openapi.enabled).toBe(true);
     });
-  });
-});
-
-describe('Server — SSO provider wiring', () => {
-  it('registers provider discovery and SSO routes for SSO providers', async () => {
-    const ssoConfig: AppConfig = {
-      ...mockConfig,
-      data: {
-        models: {
-          users: {
-            fields: {
-              id: {type: 'integer', primaryKey: true},
-              provider: {type: 'string'},
-              provider_id: {type: 'string'},
-            },
-          },
-        },
-      },
-      authentication: {
-        enabled: true,
-        jwtSecret: 'a-very-long-secret-used-for-testing-purposes',
-        userModel: {
-          modelName: 'users',
-          idField: 'id',
-          providerField: 'provider',
-        },
-        providers: [
-          {
-            type: 'sso',
-            name: 'github',
-            protocol: 'oauth2',
-            config: {
-              fields: {providerIdField: 'provider_id'},
-              authorizeUrl: 'https://github.com/login/oauth/authorize',
-              tokenUrl: 'https://github.com/login/oauth/access_token',
-              clientId: 'client',
-              clientSecret: 'secret',
-            },
-          },
-        ],
-      },
-    };
-
-    await startServer(
-      resolveConfig(ssoConfig as unknown as AppConfigInput, {mode: 'dev'}),
-    );
-
-    expect(registerProvidersRoute).toHaveBeenCalled();
-    expect(registerSsoRoutes).toHaveBeenCalled();
-    expect(registerMeRoute).toHaveBeenCalled();
-    expect(registerDeleteMeRoute).toHaveBeenCalled();
-    expect(registerEditMeRoute).toHaveBeenCalled();
   });
 });

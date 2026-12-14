@@ -1,10 +1,8 @@
+import {AUTH_USER_MODEL} from '@/lib/auth/better-auth/models';
+import {getEnabledAuthOperations} from '@/lib/config/auth-operations';
 import {buildApiIdentifier} from '@/lib/config/identifier';
 
-import {
-  AppConfig,
-  ResolvedAppConfig,
-  UpAuthConfigInput,
-} from '@/interfaces/config';
+import {AppConfig, ResolvedAppConfig} from '@/interfaces/config';
 
 /**
  * Enumerate every API identifier that the route registration layer can
@@ -79,76 +77,8 @@ export function getGeneratedApiIdentifiers(
     addTargets('custom', 'all', 'unknown', name);
   }
 
-  const authentication = config.authentication;
-
-  if (authentication?.enabled) {
-    const providers = authentication.providers ?? [];
-    const upAuth = providers.find(provider => provider.type === 'up-auth');
-    const ssoProviders = providers.filter(provider => provider.type === 'sso');
-    const authModel = authentication.userModel?.modelName;
-
-    if (authModel) {
-      const sharedOperations = [
-        'providers',
-        'me',
-        'deleteMe',
-        'editMe',
-        'refresh',
-        'logout',
-      ];
-
-      for (const operation of sharedOperations) {
-        addTargets('auth', authModel, 'unknown', operation);
-      }
-    }
-
-    if (authModel && upAuth) {
-      const upConfig = upAuth.config as UpAuthConfigInput;
-      const operations = [
-        'registration',
-        'login',
-        'changePassword',
-        'otpVerifyRegister',
-        'resendOtpRegister',
-        'emailChange',
-      ];
-
-      if (config.integrations?.email) {
-        operations.push(
-          'forgotPassword',
-          'otpVerifyForgotPassword',
-          'resendOtpForgotPassword',
-        );
-      }
-
-      if (upConfig.mfaRequired) {
-        operations.push('otpVerifyLogin', 'resendOtpLogin');
-      }
-
-      for (const operation of operations) {
-        addTargets('auth', authModel, 'unknown', operation);
-      }
-    }
-
-    if (authModel && ssoProviders.length > 0) {
-      const operations = ['ssoLogin', 'ssoCallback'];
-
-      if (ssoProviders.some(provider => provider.protocol === 'saml')) {
-        operations.push('ssoMetadata');
-      }
-
-      if (
-        ssoProviders.some(
-          provider => (provider.config as {redirectUrl?: string}).redirectUrl,
-        )
-      ) {
-        operations.push('ssoToken');
-      }
-
-      for (const operation of operations) {
-        addTargets('auth', authModel, 'unknown', operation);
-      }
-    }
+  for (const def of getEnabledAuthOperations(config)) {
+    addTargets('auth', AUTH_USER_MODEL, 'unknown', def.operation);
   }
 
   return identifiers;

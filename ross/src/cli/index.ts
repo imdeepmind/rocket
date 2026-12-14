@@ -41,6 +41,15 @@ export function buildCli(): Command {
       'Allow custom migrations containing DDL statements',
       false,
     )
+    .option(
+      '--hints <json-or-file>',
+      'JSON array or path to JSON file of Drizzle migration hints',
+    )
+    .option(
+      '-f, --force',
+      'Auto-confirm schema creations and data-loss operations without prompting',
+      false,
+    )
     .option('-v, --verbose', 'Enable verbose logging', false)
     .action(handleDev);
 
@@ -78,6 +87,15 @@ export function buildCli(): Command {
     .option(
       '--dangerously-allow-ddl',
       'Allow custom migrations containing DDL statements',
+      false,
+    )
+    .option(
+      '--hints <json-or-file>',
+      'JSON array or path to JSON file of Drizzle migration hints',
+    )
+    .option(
+      '-f, --force',
+      'Auto-confirm schema creations and data-loss operations without prompting',
       false,
     )
     .option('-v, --verbose', 'Enable verbose logging', false)

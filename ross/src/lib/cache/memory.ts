@@ -26,6 +26,36 @@ export function createMemoryCache(options: CacheOptions = {}): ICache {
         nodeCache.set(key, encoded);
       }
     },
+    async getAndDelete<T>(key: string) {
+      const value = decodeCacheValue<T>(nodeCache.get<string>(key));
+      nodeCache.del(key);
+      return value;
+    },
+    async increment(key: string, ttlSeconds: number) {
+      const current = decodeCacheValue<number>(nodeCache.get<string>(key));
+      const next = typeof current === 'number' ? current + 1 : 1;
+
+      if (current === null) {
+        if (ttlSeconds > 0) {
+          nodeCache.set(key, encodeCacheValue(next), ttlSeconds);
+        } else {
+          nodeCache.set(key, encodeCacheValue(next));
+        }
+      } else {
+        const expiresAt = nodeCache.getTtl(key);
+        const remainingTtl =
+          expiresAt && expiresAt > 0
+            ? Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000))
+            : undefined;
+        if (remainingTtl) {
+          nodeCache.set(key, encodeCacheValue(next), remainingTtl);
+        } else {
+          nodeCache.set(key, encodeCacheValue(next));
+        }
+      }
+
+      return next;
+    },
     async delete(key: string) {
       nodeCache.del(key);
     },

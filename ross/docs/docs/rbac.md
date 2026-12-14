@@ -83,7 +83,7 @@ Configure the `rbac` section in your root application configuration:
 
 :::warning[Authentication Requirement]
 
-RBAC requires `authentication.enabled: true` with an identity provider (`up-auth` or `sso`). Static `api-key` authentication cannot be used with RBAC because API keys do not represent individual user identities.
+RBAC requires `authentication.enabled: true` with at least one enabled auth method (`emailAndPassword`, `social`, or per-user `apiKey`). Every authenticated session, JWT, and per-user API key resolves to a `users` row with its role claims attached to `request.user`.
 
 :::
 
@@ -233,25 +233,13 @@ Here is an end-to-end example configuring models, authentication, role hierarchi
 ```json
 {
   "application": {
-    "name": "Publishing Platform"
+    "name": "Publishing Platform",
+    "baseURL": "https://api.example.com"
   },
   "data": {
     "models": {
       "users": {
         "fields": {
-          "id": {
-            "type": "integer",
-            "primaryKey": true,
-            "autoIncrement": true
-          },
-          "email": {
-            "type": "string",
-            "unique": true
-          },
-          "password": {
-            "type": "string",
-            "secret": true
-          },
           "role": {
             "type": "string",
             "nullable": false
@@ -279,28 +267,16 @@ Here is an end-to-end example configuring models, authentication, role hierarchi
   },
   "authentication": {
     "enabled": true,
-    "jwtSecret": "env:JWT_SECRET",
-    "userModel": {
-      "modelName": "users",
-      "idField": "id",
-      "providerField": "provider"
-    },
-    "providers": [
-      {
-        "type": "up-auth",
-        "config": {
-          "fields": {
-            "emailField": "email",
-            "passwordField": "password",
-            "isVerifiedField": "is_active"
-          }
-        }
+    "secret": "env:BETTER_AUTH_SECRET",
+    "delivery": "both",
+    "providers": {
+      "emailAndPassword": {
+        "enabled": true
       }
-    ]
+    }
   },
   "rbac": {
     "enabled": true,
-    "modelName": "users",
     "roleField": "role",
     "defaultRole": "subscriber",
     "roles": {

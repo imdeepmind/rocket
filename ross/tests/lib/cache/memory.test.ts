@@ -84,4 +84,22 @@ describe('createMemoryCache', () => {
     expect(logger.info).toHaveBeenCalledWith('Closing node-cache...');
     expect(logger.info).toHaveBeenCalledWith('node-cache closed.');
   });
+
+  it('supports getAndDelete and fixed-window increment', async () => {
+    vi.useFakeTimers();
+    const cache = createMemoryCache();
+
+    await cache.set('one-time', 'secret');
+    expect(await cache.getAndDelete('one-time')).toBe('secret');
+    expect(await cache.getAndDelete('one-time')).toBeNull();
+
+    expect(await cache.increment('counter', 2)).toBe(1);
+    expect(await cache.increment('counter', 2)).toBe(2);
+
+    vi.advanceTimersByTime(2001);
+    expect(await cache.increment('counter', 2)).toBe(1);
+
+    expect(await cache.increment('no-ttl', 0)).toBe(1);
+    expect(await cache.increment('no-ttl', 0)).toBe(2);
+  });
 });

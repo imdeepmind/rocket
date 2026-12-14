@@ -3,6 +3,7 @@ import * as path from 'path';
 import chalk from 'chalk';
 
 import migrateDatabase from '@/migrator';
+import {parseHintsOption} from '@/migrator/hints';
 import {startServer} from '@/server';
 
 import {resolveAndValidateConfig} from '@/lib/config/pipeline';
@@ -52,8 +53,12 @@ export async function handleDev(options: DevCLIOptions): Promise<void> {
 
   if (migrate) {
     try {
+      const hints = parseHintsOption(options.hints);
       console.log(chalk.blue('Running database migrations...'));
-      await migrateDatabase(resolvedConfig);
+      await migrateDatabase(resolvedConfig, {
+        hints,
+        force: Boolean(options.force),
+      });
       console.log(chalk.green('Database migrations completed successfully.'));
     } catch (err) {
       console.error(
