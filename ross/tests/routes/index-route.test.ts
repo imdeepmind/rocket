@@ -1,6 +1,10 @@
 import {beforeEach, describe, expect, test} from 'vitest';
 
-import {AuthenticationConfig, ModelConfig} from '@/interfaces/config';
+import {
+  ApisConfig,
+  AuthenticationConfig,
+  ModelConfig,
+} from '@/interfaces/config';
 
 import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {pgClientQueryMock, pgQueryMock} from '@tests/helpers/db-mocks';
@@ -767,6 +771,176 @@ describe('test index-route api', () => {
       });
 
       expect(response.statusCode).toBe(404);
+
+      await fastify.close();
+    });
+  });
+
+  describe('query filters and server-side params on unique index routes', () => {
+    const sspTodosModel: Record<string, ModelConfig> = {
+      todos: {
+        fields: {
+          id: {type: 'integer', primaryKey: true, apis: ['index']},
+          slug: {type: 'string', unique: true, apis: ['index']},
+          title: {type: 'string', query: ['eq']},
+          user_id: {type: 'integer', query: ['eq']},
+          secretNote: {type: 'string', secret: true, query: ['eq']},
+        },
+      },
+    };
+
+    const sspApis: ApisConfig = {
+      'model.v1.todos.id.index': {
+        enabled: true,
+        authorization: true,
+        serverSideParams: [
+          {type: 'query', name: 'user_id_eq', value: '[[userId]]'},
+        ],
+      },
+      'model.v1.todos.slug.index': {
+        enabled: true,
+        authorization: true,
+        serverSideParams: [
+          {type: 'query', name: 'user_id_eq', value: '[[userId]]'},
+        ],
+      },
+    };
+
+    test('should apply query SSP to WHERE clause on primaryKey index route', async () => {
+      pgClientQueryMock
+        .mockResolvedValueOnce({rows: [], rowCount: 0}) // BEGIN
+        .mockResolvedValueOnce({
+          rows: [{id: 42, slug: 'my-todo', title: 'Task', user_id: 7}],
+          rowCount: 1,
+        }) // SELECT
+        .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
+
+      const fastify = await createTestApp(
+        pgConfig,
+        sspTodosModel,
+        sspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/v1/todos/id/42',
+        headers: {authorization: `Bearer ${token}`},
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.data).toEqual({
+        id: 42,
+        slug: 'my-todo',
+        title: 'Task',
+        user_id: 7,
+      });
+      expect(pgClientQueryMock).toHaveBeenNthCalledWith(
+        2,
+        'SELECT "id", "slug", "title", "user_id" FROM "todos" WHERE "id" = $1 AND "user_id" = $2 LIMIT $3;',
+        [42, 7, 1],
+      );
+
+      await fastify.close();
+    });
+
+    test('should apply query SSP to WHERE clause on unique (non-PK) index route', async () => {
+      pgClientQueryMock
+        .mockResolvedValueOnce({rows: [], rowCount: 0}) // BEGIN
+        .mockResolvedValueOnce({rows: [], rowCount: 0}) // SELECT (other user record)
+        .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
+
+      const fastify = await createTestApp(
+        pgConfig,
+        sspTodosModel,
+        sspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/v1/todos/slug/secret-slug',
+        headers: {authorization: `Bearer ${token}`},
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.data).toBeNull();
+      expect(pgClientQueryMock).toHaveBeenNthCalledWith(
+        2,
+        'SELECT "id", "slug", "title", "user_id" FROM "todos" WHERE "slug" = $1 AND "user_id" = $2 LIMIT $3;',
+        ['secret-slug', 7, 1],
+      );
+
+      await fastify.close();
+    });
+
+    test('should override spoofed SSP and apply valid client query filters on unique index route', async () => {
+      const fastify = await createTestApp(
+        pgConfig,
+        sspTodosModel,
+        sspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/v1/todos/id/42?user_id_eq=999&title_eq=Task',
+        headers: {authorization: `Bearer ${token}`},
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(pgClientQueryMock).toHaveBeenNthCalledWith(
+        2,
+        'SELECT "id", "slug", "title", "user_id" FROM "todos" WHERE "id" = $1 AND "title" = $2 AND "user_id" = $3 LIMIT $4;',
+        [42, 'Task', 7, 1],
+      );
+
+      await fastify.close();
+    });
+
+    test('should apply client query filters on unique index route without query SSP', async () => {
+      const fastify = await createTestApp(pgConfig, sspTodosModel);
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/v1/todos/id/42?user_id_eq=999&title_eq=foo&secretNote_eq=hidden',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(pgClientQueryMock).toHaveBeenNthCalledWith(
+        2,
+        'SELECT "id", "slug", "title", "user_id" FROM "todos" WHERE "id" = $1 AND "user_id" = $2 AND "title" = $3 LIMIT $4;',
+        [42, 999, 'foo', 1],
+      );
+
+      await fastify.close();
+    });
+
+    test('should reject invalid query param type with 400 on unique index route', async () => {
+      const fastify = await createTestApp(pgConfig, sspTodosModel);
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/v1/todos/id/42?user_id_eq=not-an-integer',
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(pgClientQueryMock).not.toHaveBeenCalled();
 
       await fastify.close();
     });

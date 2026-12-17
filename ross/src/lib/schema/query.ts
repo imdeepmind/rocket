@@ -47,13 +47,13 @@ export function buildSortQueryProperties(
 }
 
 /**
- * Build all query parameter schema properties for a model:
- * filter params, sort params, and pagination params.
+ * Build filter query parameter schema properties across all eligible model fields.
  */
-export function buildAllQueryProperties(
+export function buildModelFilterQueryProperties(
   model: ModelConfig,
   effectiveQueries?: QueryOperation[],
   bypassSecret?: boolean,
+  excludeField?: string,
 ): Record<string, object> {
   const properties: Record<string, object> = {};
 
@@ -62,11 +62,34 @@ export function buildAllQueryProperties(
     : getPublicFields(model);
 
   for (const [fName, f] of fields) {
+    if (fName === excludeField) continue;
     Object.assign(
       properties,
       buildFilterQueryProperties(fName, f, effectiveQueries),
     );
   }
+
+  return properties;
+}
+
+/**
+ * Build all query parameter schema properties for a model:
+ * filter params, sort params, and pagination params.
+ */
+export function buildAllQueryProperties(
+  model: ModelConfig,
+  effectiveQueries?: QueryOperation[],
+  bypassSecret?: boolean,
+): Record<string, object> {
+  const properties: Record<string, object> = buildModelFilterQueryProperties(
+    model,
+    effectiveQueries,
+    bypassSecret,
+  );
+
+  const fields = bypassSecret
+    ? Object.entries(model.fields)
+    : getPublicFields(model);
 
   const sortableFields = fields
     .filter(([, f]) => {

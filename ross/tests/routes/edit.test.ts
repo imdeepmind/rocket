@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, test} from 'vitest';
 
-import {ModelConfig} from '@/interfaces/config';
+import {ApisConfig, ModelConfig} from '@/interfaces/config';
 
 import {betterAuthConfig} from '@tests/helpers/auth-config';
 import {
@@ -1174,6 +1174,177 @@ describe('test edit api', () => {
       });
 
       expect(response.statusCode).toBe(404);
+
+      await fastify.close();
+    });
+  });
+
+  describe('query filters and server-side params on unique edit routes', () => {
+    const sspTodosModel: Record<string, ModelConfig> = {
+      todos: {
+        fields: {
+          id: {type: 'integer', primaryKey: true, apis: ['edit']},
+          slug: {type: 'string', unique: true, apis: ['edit']},
+          title: {type: 'string', query: ['eq']},
+          user_id: {type: 'integer', query: ['eq']},
+          secretNote: {type: 'string', secret: true, query: ['eq']},
+        },
+      },
+    };
+
+    const sspApis: ApisConfig = {
+      'model.v1.todos.id.edit': {
+        enabled: true,
+        authorization: true,
+        serverSideParams: [
+          {type: 'query', name: 'user_id_eq', value: '[[userId]]'},
+        ],
+      },
+      'model.v1.todos.slug.edit': {
+        enabled: true,
+        authorization: true,
+        serverSideParams: [
+          {type: 'query', name: 'user_id_eq', value: '[[userId]]'},
+        ],
+      },
+    };
+
+    test('should apply query SSP to WHERE clause on primaryKey PATCH route', async () => {
+      pgClientQueryMock
+        .mockResolvedValueOnce({rows: [], rowCount: 0}) // BEGIN
+        .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
+        .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
+
+      const fastify = await createTestApp(
+        pgConfig,
+        sspTodosModel,
+        sspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'PATCH',
+        url: '/v1/todos/id/42',
+        headers: {authorization: `Bearer ${token}`},
+        payload: {title: 'Updated'},
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(pgClientQueryMock).toHaveBeenCalledWith(
+        'UPDATE "todos" SET "title" = $1 WHERE "id" = $2 AND "user_id" = $3',
+        ['Updated', 42, 7],
+      );
+
+      await fastify.close();
+    });
+
+    test('should apply query SSP to WHERE clause on unique (non-PK) PUT route and return 404 when unowned', async () => {
+      pgClientQueryMock
+        .mockResolvedValueOnce({rows: [], rowCount: 0}) // BEGIN
+        .mockResolvedValueOnce({rows: [], rowCount: 0}) // UPDATE (0 rows affected)
+        .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
+
+      const fastify = await createTestApp(
+        pgConfig,
+        sspTodosModel,
+        sspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'PUT',
+        url: '/v1/todos/slug/other-todo',
+        headers: {authorization: `Bearer ${token}`},
+        payload: {id: 42, title: 'Hijack', user_id: 7, secretNote: 'note'},
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(pgClientQueryMock).toHaveBeenCalledWith(
+        'UPDATE "todos" SET "id" = $1, "title" = $2, "user_id" = $3, "secretNote" = $4 WHERE "slug" = $5 AND "user_id" = $6',
+        [42, 'Hijack', 7, 'note', 'other-todo', 7],
+      );
+
+      await fastify.close();
+    });
+
+    test('should override spoofed SSP and apply valid client query filters on unique edit route', async () => {
+      pgClientQueryMock
+        .mockResolvedValueOnce({rows: [], rowCount: 0}) // BEGIN
+        .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
+        .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
+
+      const fastify = await createTestApp(
+        pgConfig,
+        sspTodosModel,
+        sspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'PATCH',
+        url: '/v1/todos/id/42?user_id_eq=999&title_eq=other',
+        headers: {authorization: `Bearer ${token}`},
+        payload: {title: 'Updated'},
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(pgClientQueryMock).toHaveBeenCalledWith(
+        'UPDATE "todos" SET "title" = $1 WHERE "id" = $2 AND "title" = $3 AND "user_id" = $4',
+        ['Updated', 42, 'other', 7],
+      );
+
+      await fastify.close();
+    });
+
+    test('should apply client query filters on unique edit route without query SSP', async () => {
+      pgClientQueryMock
+        .mockResolvedValueOnce({rows: [], rowCount: 0}) // BEGIN
+        .mockResolvedValueOnce({rows: [], rowCount: 1}) // UPDATE
+        .mockResolvedValueOnce({rows: [], rowCount: 0}); // COMMIT
+
+      const fastify = await createTestApp(pgConfig, sspTodosModel);
+
+      const response = await fastify.inject({
+        method: 'PATCH',
+        url: '/v1/todos/id/42?user_id_eq=999&title_eq=foo&secretNote_eq=hidden',
+        payload: {title: 'Updated'},
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(pgClientQueryMock).toHaveBeenCalledWith(
+        'UPDATE "todos" SET "title" = $1 WHERE "id" = $2 AND "user_id" = $3 AND "title" = $4',
+        ['Updated', 42, 999, 'foo'],
+      );
+
+      await fastify.close();
+    });
+
+    test('should reject invalid query param type with 400 on unique edit route', async () => {
+      const fastify = await createTestApp(pgConfig, sspTodosModel);
+
+      const response = await fastify.inject({
+        method: 'PATCH',
+        url: '/v1/todos/id/42?user_id_eq=not-an-integer',
+        payload: {title: 'Updated'},
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(pgClientQueryMock).not.toHaveBeenCalled();
 
       await fastify.close();
     });

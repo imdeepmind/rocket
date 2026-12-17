@@ -63,7 +63,7 @@ Each entry in the `serverSideParams` array accepts the following properties:
 ROSS supports injecting values into two distinct parts of an HTTP request:
 
 - **`"body"`**: Injected into `request.body[name]`. Applies to mutation operations such as `POST`, `PUT`, and `PATCH`.
-- **`"query"`**: Injected into `request.query[name]`. Applies to retrieval and filter operations such as `GET`, `search`, and `aggregate`.
+- **`"query"`**: Injected into `request.query[name]`. Applies to all filterable model operations (`getAll`, `index`, `search`, `edit`, and `delete`), regardless of whether the target field is `primaryKey`, `unique`, or non-unique.
 
 Path parameters (`type: "path"`) cannot have Server-Side Parameters. Because HTTP routing relies on URL path segments to resolve endpoints (such as `/:id`), path parameters cannot be omitted from request URLs without causing routing failures (`404 Not Found`).
 

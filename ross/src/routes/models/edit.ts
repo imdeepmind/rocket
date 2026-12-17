@@ -78,13 +78,14 @@ function registerEditEndpoint(
   apiIdentifier: string,
   policy: ResolvedApiPolicy,
 ): void {
-  const isUnique = field.primaryKey || field.unique;
   const paramSchema = mapDataTypeToJsonSchema(field.type);
 
   const effectiveQueries = policy.supportedQueries;
-  const queryProperties = isUnique
-    ? {}
-    : buildAllQueryProperties(model, effectiveQueries, policy.bypassSecret);
+  const queryProperties = buildAllQueryProperties(
+    model,
+    effectiveQueries,
+    policy.bypassSecret,
+  );
 
   const protectedFields =
     modelName === AUTH_USER_MODEL && config.authentication.enabled
@@ -176,13 +177,11 @@ function registerEditEndpoint(
       schema.security = security;
     }
 
-    if (Object.keys(queryProperties).length > 0) {
-      schema.querystring = {
-        type: 'object',
-        properties: queryProperties,
-        additionalProperties: false,
-      };
-    }
+    schema.querystring = {
+      type: 'object',
+      properties: queryProperties,
+      additionalProperties: false,
+    };
 
     return schema;
   };
@@ -230,17 +229,15 @@ function registerEditEndpoint(
     whereClauses.push(`"${fieldName}" = $${paramIndex++}`);
     values.push(params[fieldName]);
 
-    if (!isUnique) {
-      const {
-        whereClauses: filterClauses,
-        values: filterValues,
-        nextParamIndex,
-      } = applyFilters(queryParams, paramIndex, [fieldName]);
+    const {
+      whereClauses: filterClauses,
+      values: filterValues,
+      nextParamIndex,
+    } = applyFilters(queryParams, paramIndex, [fieldName]);
 
-      whereClauses.push(...filterClauses);
-      values.push(...filterValues);
-      paramIndex = nextParamIndex;
-    }
+    whereClauses.push(...filterClauses);
+    values.push(...filterValues);
+    paramIndex = nextParamIndex;
 
     const query = `UPDATE "${tableName}" SET ${setClauses.join(', ')} WHERE ${whereClauses.join(' AND ')}`;
 
