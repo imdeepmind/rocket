@@ -96,12 +96,11 @@ describe('ssp plugin', () => {
     expect(request.params).toEqual({id: '1'});
   });
 
-  it('should add SSP values to query, body, and params if missing', async () => {
+  it('should add SSP values to query and body if missing', async () => {
     const app = Fastify();
     const ssps: ServerSideParamConfig[] = [
       {type: 'query', name: 'qParam', value: 'qValue'},
       {type: 'body', name: 'bParam', value: 123},
-      {type: 'path', name: 'pParam', value: true},
     ];
 
     app.appConfig = resolvedConfig({
@@ -130,15 +129,14 @@ describe('ssp plugin', () => {
 
     expect(request.query).toEqual({foo: 'bar', qParam: 'qValue'});
     expect(request.body).toEqual({baz: 'qux', bParam: 123});
-    expect(request.params).toEqual({id: '1', pParam: true});
+    expect(request.params).toEqual({id: '1'});
   });
 
-  it('should overwrite existing values in query, body, and params', async () => {
+  it('should overwrite existing values in query and body', async () => {
     const app = Fastify();
     const ssps: ServerSideParamConfig[] = [
       {type: 'query', name: 'tenantId', value: 'newTenant'},
       {type: 'body', name: 'userId', value: 'newUser'},
-      {type: 'path', name: 'groupId', value: 'newGroup'},
     ];
 
     app.appConfig = resolvedConfig({
@@ -167,7 +165,40 @@ describe('ssp plugin', () => {
 
     expect(request.query).toEqual({tenantId: 'newTenant'});
     expect(request.body).toEqual({userId: 'newUser'});
-    expect(request.params).toEqual({groupId: 'newGroup'});
+    expect(request.params).toEqual({groupId: 'oldGroup'});
+  });
+
+  it('should ignore unsupported path SSP entries at runtime without modifying request.params', async () => {
+    const app = Fastify();
+    const ssps = [
+      {type: 'path', name: 'id', value: '999'},
+    ] as unknown as ServerSideParamConfig[];
+
+    app.appConfig = resolvedConfig({
+      application: {logLevel: 'silent'},
+      apis: {
+        'test-api': {
+          serverSideParams: ssps,
+        },
+      },
+    });
+    await app.register(sspPlugin);
+    await app.ready();
+
+    const request = {
+      query: {},
+      body: {},
+      params: {id: '1'},
+      routeOptions: {
+        config: {
+          apiIdentifier: 'test-api',
+        },
+      },
+    } as unknown as FastifyRequest;
+
+    app.enforceSSP(request);
+
+    expect(request.params).toEqual({id: '1'});
   });
 
   it('should handle missing request properties gracefully', async () => {
@@ -204,7 +235,6 @@ describe('ssp plugin', () => {
     const ssps: ServerSideParamConfig[] = [
       {type: 'query', name: 'tenantId', value: 'newTenant'},
       {type: 'body', name: 'userId', value: 'newUser'},
-      {type: 'path', name: 'groupId', value: 'newGroup'},
     ];
 
     app.appConfig = resolvedConfig({
@@ -221,7 +251,7 @@ describe('ssp plugin', () => {
     const request = {
       query: ['not', 'an', 'object'],
       body: [{item: 1}, {item: 2}],
-      params: ['param1', 'param2'],
+      params: {id: '1'},
       routeOptions: {
         config: {
           apiIdentifier: 'test-api',
@@ -233,7 +263,7 @@ describe('ssp plugin', () => {
 
     expect(request.query).toEqual(['not', 'an', 'object']);
     expect(request.body).toEqual([{item: 1}, {item: 2}]);
-    expect(request.params).toEqual(['param1', 'param2']);
+    expect(request.params).toEqual({id: '1'});
   });
 
   it('should replace [[userId]] magic variable with request.user.id', async () => {
@@ -649,13 +679,16 @@ describe('ssp plugin – onRoute hook', () => {
     expect(body.required).toEqual(['name']);
   });
 
-  it('should NOT strip path SSP params from route schema', async () => {
+  it('should preserve route params schema when query or body SSPs are configured', async () => {
     const app = Fastify();
     app.appConfig = resolvedConfig({
       application: {logLevel: 'silent'},
       apis: {
         'test-api': {
-          serverSideParams: [{type: 'path', name: 'id', value: '456'}],
+          serverSideParams: [
+            {type: 'query', name: 'org_id', value: '123'},
+            {type: 'body', name: 'author_id', value: '456'},
+          ],
         },
       },
     });
@@ -668,12 +701,21 @@ describe('ssp plugin – onRoute hook', () => {
       }
     });
 
-    app.get('/test/:id', {
+    app.patch('/test/:id', {
       schema: {
         params: {
           type: 'object',
           properties: {id: {type: 'integer'}},
           required: ['id'],
+        },
+        querystring: {
+          type: 'object',
+          properties: {org_id: {type: 'string'}},
+        },
+        body: {
+          type: 'object',
+          properties: {author_id: {type: 'string'}, title: {type: 'string'}},
+          required: ['author_id', 'title'],
         },
       },
       config: {apiIdentifier: 'test-api'},
@@ -686,6 +728,10 @@ describe('ssp plugin – onRoute hook', () => {
     const params = schema.params as Record<string, unknown>;
     const props = params.properties as Record<string, unknown>;
     expect(props).toHaveProperty('id');
+    expect(schema).not.toHaveProperty('querystring');
+    const body = schema.body as Record<string, unknown>;
+    expect(body.properties).not.toHaveProperty('author_id');
+    expect(body.properties).toHaveProperty('title');
   });
 
   it('should not modify schema when api has no serverSideParams', async () => {

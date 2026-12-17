@@ -50,7 +50,7 @@ export type JsonSchemaObject = {
 };
 export type WebhookData = 'query' | 'body' | 'params' | 'response';
 export type AuthProviderType = 'api-key' | 'up-auth';
-export type ServerSideParamType = 'path' | 'query' | 'body';
+export type ServerSideParamType = 'query' | 'body';
 export type EmailEngine = 'dummy' | 'aws-ses' | 'sendgrid';
 export type RelationType = 'belongsTo';
 export type ForeignKeyAction =

@@ -578,7 +578,7 @@ const serverSideParamSchema = {
   properties: {
     type: {
       type: 'string',
-      enum: ['path', 'query', 'body'],
+      enum: ['query', 'body'],
     },
     name: {
       type: 'string',

@@ -136,27 +136,7 @@ describe('stripServerSideParamsFromSchema', () => {
     expect(schema).not.toHaveProperty('body');
   });
 
-  it('should keep path params even when matching SSP is configured', () => {
-    const schema: Record<string, unknown> = {
-      params: {
-        type: 'object',
-        properties: {
-          id: {type: 'integer'},
-        },
-        required: ['id'],
-      },
-    };
-    const ssps: ServerSideParamConfig[] = [
-      {type: 'path', name: 'id', value: '123'},
-    ];
-    stripServerSideParamsFromSchema(schema, ssps);
-    expect(schema.params).toBeDefined();
-    const props = (schema.params as Record<string, unknown>)
-      .properties as Record<string, unknown>;
-    expect(props).toHaveProperty('id');
-  });
-
-  it('should handle mixed query, body, and path SSPs', () => {
+  it('should preserve path params when stripping query and body SSPs', () => {
     const schema: Record<string, unknown> = {
       params: {
         type: 'object',
@@ -184,12 +164,14 @@ describe('stripServerSideParamsFromSchema', () => {
     const ssps: ServerSideParamConfig[] = [
       {type: 'query', name: 'org_id', value: '123'},
       {type: 'body', name: 'org_id', value: '123'},
-      {type: 'path', name: 'id', value: '456'},
     ];
     stripServerSideParamsFromSchema(schema, ssps);
 
     // path preserved
     expect(schema.params).toBeDefined();
+    const paramsProps = (schema.params as Record<string, unknown>)
+      .properties as Record<string, unknown>;
+    expect(paramsProps).toHaveProperty('id');
 
     // query org_id_eq stripped, name_eq kept
     const qsProps = (schema.querystring as Record<string, unknown>)

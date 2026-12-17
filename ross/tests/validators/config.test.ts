@@ -3793,6 +3793,16 @@ describe('validateInvalidmodelConfig', () => {
       expected:
         'apis/aggregate.v1.posts.title.getAggregation/supportedAggregations: "avg" is not supported by any field in model "posts"',
     },
+    {
+      name: 'serverSideParams with disallowed path type',
+      patch: {
+        'model.v1.users.id.index': {
+          serverSideParams: [{type: 'path', name: 'id', value: 1}],
+        },
+      },
+      expected:
+        '/apis/model.v1.users.id.index/serverSideParams/0/type must be equal to one of the allowed values',
+    },
   ])('Scenario: $name . should throw error', ({patch, expected}) => {
     const config = {
       ...validBaseConfig,
@@ -3863,6 +3873,10 @@ describe('validateValidmodelConfig', () => {
         },
         'model.v1.posts.unknown.getAll': {
           supportedQueries: ['eq', 'in', 'lt', 'gt', 'sort'],
+          serverSideParams: [{type: 'query', name: 'user_id', value: 1}],
+        },
+        'model.v1.posts.unknown.insert': {
+          serverSideParams: [{type: 'body', name: 'user_id', value: 1}],
         },
       },
     },
