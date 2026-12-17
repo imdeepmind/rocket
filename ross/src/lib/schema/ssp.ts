@@ -5,8 +5,8 @@ import {ServerSideParamConfig} from '@/interfaces/config';
  *
  * Removes query properties that match a SSP name (including filter
  * variants like `field_eq`, `field_lt` etc.) and body properties that
- * match a SSP name. **Path params are never removed** so the URL
- * structure stays visible in the docs.
+ * match a SSP name. Path params are disallowed in SSP config and are
+ * never removed so the URL structure stays visible in the docs.
  */
 export function stripServerSideParamsFromSchema(
   schema: Record<string, unknown>,

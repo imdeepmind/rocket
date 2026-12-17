@@ -50,7 +50,6 @@ export default fp(
 
       apply(request.query, 'query');
       apply(request.body, 'body');
-      apply(request.params, 'path');
     }
 
     fastify.decorate('enforceSSP', enforceSSP);
