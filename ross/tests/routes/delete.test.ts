@@ -214,6 +214,19 @@ describe('test delete api', () => {
       expect(response.statusCode).toBe(500);
       await fastify.close();
     });
+
+    test('should return 500 when BEGIN itself fails', async () => {
+      const fastify = await createTestApp(pgConfig, singleDeletableModel);
+      pgClientQueryMock.mockRejectedValueOnce(new Error('BEGIN failed'));
+
+      const response = await fastify.inject({
+        method: 'DELETE',
+        url: '/v1/users/id/1',
+      });
+
+      expect(response.statusCode).toBe(500);
+      await fastify.close();
+    });
   });
 
   describe('authentication', () => {
@@ -465,7 +478,7 @@ describe('test delete api', () => {
       await fastify.close();
     });
 
-    test('should not apply query filters when deleting by unique primary key field', async () => {
+    test('should apply query filters when deleting by unique primary key field', async () => {
       const fastify = await createTestApp(pgConfig, todosModel);
 
       const response = await fastify.inject({
@@ -475,8 +488,8 @@ describe('test delete api', () => {
 
       expect(response.statusCode).toBe(204);
       expect(pgClientQueryMock).toHaveBeenCalledWith(
-        'DELETE FROM "todos" WHERE "id" = $1;',
-        [42],
+        'DELETE FROM "todos" WHERE "id" = $1 AND "authorId" = $2;',
+        [42, 7],
       );
 
       await fastify.close();
@@ -586,6 +599,136 @@ describe('test delete api', () => {
         'DELETE FROM "todos" WHERE "status" = $1 AND "secretNote" = $2;',
         ['archived', 'foo'],
       );
+
+      await fastify.close();
+    });
+  });
+
+  describe('server-side params on unique delete routes', () => {
+    const uniqueSspModel: Record<string, ModelConfig> = {
+      folders: {
+        fields: {
+          id: {type: 'integer', primaryKey: true, apis: ['delete']},
+          slug: {type: 'string', unique: true, apis: ['delete']},
+          name: {type: 'string', query: ['eq']},
+          user_id: {type: 'integer', query: ['eq']},
+          is_default: {type: 'boolean', query: ['eq']},
+        },
+      },
+    };
+
+    const uniqueSspApis: ApisConfig = {
+      'model.v1.folders.id.delete': {
+        enabled: true,
+        authorization: true,
+        serverSideParams: [
+          {type: 'query', name: 'user_id_eq', value: '[[userId]]'},
+          {type: 'query', name: 'is_default_eq', value: false},
+        ],
+      },
+      'model.v1.folders.slug.delete': {
+        enabled: true,
+        authorization: true,
+        serverSideParams: [
+          {type: 'query', name: 'user_id_eq', value: '[[userId]]'},
+        ],
+      },
+    };
+
+    test('should apply query SSPs to WHERE clause on primaryKey delete route', async () => {
+      const fastify = await createTestApp(
+        pgConfig,
+        uniqueSspModel,
+        uniqueSspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'DELETE',
+        url: '/v1/folders/id/42',
+        headers: {authorization: `Bearer ${token}`},
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect(pgClientQueryMock).toHaveBeenCalledWith(
+        'DELETE FROM "folders" WHERE "id" = $1 AND "user_id" = $2 AND "is_default" = $3;',
+        [42, 7, false],
+      );
+
+      await fastify.close();
+    });
+
+    test('should apply query SSP to WHERE clause on unique (non-PK) delete route', async () => {
+      const fastify = await createTestApp(
+        pgConfig,
+        uniqueSspModel,
+        uniqueSspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'DELETE',
+        url: '/v1/folders/slug/inbox',
+        headers: {authorization: `Bearer ${token}`},
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect(pgClientQueryMock).toHaveBeenCalledWith(
+        'DELETE FROM "folders" WHERE "slug" = $1 AND "user_id" = $2;',
+        ['inbox', 7],
+      );
+
+      await fastify.close();
+    });
+
+    test('should override spoofed SSP and apply valid client query filters on unique delete route', async () => {
+      const fastify = await createTestApp(
+        pgConfig,
+        uniqueSspModel,
+        uniqueSspApis,
+        undefined,
+        upAuthConfig,
+      );
+      const token = mockAuthSession(fastify, {
+        id: 7,
+        email: 'alice@example.com',
+      });
+
+      const response = await fastify.inject({
+        method: 'DELETE',
+        url: '/v1/folders/id/42?user_id_eq=999&is_default_eq=true&name_eq=Work',
+        headers: {authorization: `Bearer ${token}`},
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect(pgClientQueryMock).toHaveBeenCalledWith(
+        'DELETE FROM "folders" WHERE "id" = $1 AND "name" = $2 AND "user_id" = $3 AND "is_default" = $4;',
+        [42, 'Work', 7, false],
+      );
+
+      await fastify.close();
+    });
+
+    test('should reject invalid query param type with 400 on unique delete route', async () => {
+      const fastify = await createTestApp(pgConfig, uniqueSspModel);
+
+      const response = await fastify.inject({
+        method: 'DELETE',
+        url: '/v1/folders/id/42?user_id_eq=not-an-integer',
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(pgClientQueryMock).not.toHaveBeenCalled();
 
       await fastify.close();
     });

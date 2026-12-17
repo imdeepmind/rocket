@@ -47,11 +47,12 @@ const deleteSspE2EConfig: AppConfigInput = {
             primaryKey: true,
             autoIncrement: true,
             nullable: false,
-            apis: ['index'],
+            apis: ['index', 'edit', 'delete'],
           },
           title: {
             type: 'string',
             nullable: false,
+            query: ['eq'],
           },
           status: {
             type: 'string',
@@ -69,6 +70,44 @@ const deleteSspE2EConfig: AppConfigInput = {
     },
   },
   apis: {
+    'model.v1.todos.id.index': {
+      enabled: true,
+      authorization: true,
+      serverSideParams: [
+        {
+          name: 'owner_id_eq',
+          type: 'query',
+          value: '[[userId]]',
+        },
+      ],
+    },
+    'model.v1.todos.id.edit': {
+      enabled: true,
+      authorization: true,
+      serverSideParams: [
+        {
+          name: 'owner_id_eq',
+          type: 'query',
+          value: '[[userId]]',
+        },
+      ],
+    },
+    'model.v1.todos.id.delete': {
+      enabled: true,
+      authorization: true,
+      serverSideParams: [
+        {
+          name: 'owner_id_eq',
+          type: 'query',
+          value: '[[userId]]',
+        },
+        {
+          name: 'status_eq',
+          type: 'query',
+          value: 'active',
+        },
+      ],
+    },
     'model.v1.todos.status.delete': {
       enabled: true,
       authorization: true,
@@ -162,5 +201,127 @@ test.describe
       [2],
     );
     expect(checkRes.rows.length).toBe(0);
+  });
+
+  test('User 1 cannot read, edit, or delete User 2 todo by primaryKey id', async () => {
+    // GET /api/v1/todos/id/2 -> data: null
+    const getRes = await server.request.get(
+      '/api/v1/todos/id/2?owner_id_eq=2',
+      {
+        headers: {
+          authorization: `Bearer ${user1Token}`,
+        },
+      },
+    );
+    expect(getRes.status()).toBe(200);
+    const getBody = await getRes.json();
+    expect(getBody.data.data).toBeNull();
+
+    // PATCH /api/v1/todos/id/2 -> 404 and DB unchanged
+    const patchRes = await server.request.patch('/api/v1/todos/id/2', {
+      headers: {
+        authorization: `Bearer ${user1Token}`,
+      },
+      data: {title: 'Hijacked'},
+    });
+    expect(patchRes.status()).toBe(404);
+
+    // DELETE /api/v1/todos/id/2 -> 204 and DB unchanged
+    const delRes = await server.request.delete('/api/v1/todos/id/2', {
+      headers: {
+        authorization: `Bearer ${user1Token}`,
+        'content-type': 'text/plain',
+      },
+    });
+    expect(delRes.status()).toBe(204);
+
+    const checkRes = await server.app.db.query<{id: number; title: string}>(
+      'SELECT id, title FROM todos WHERE id = ?',
+      [2],
+    );
+    expect(checkRes.rows).toEqual([{id: 2, title: 'User 2 Todo'}]);
+  });
+
+  test('User 1 can read, edit, and delete own todo by primaryKey id when SSP conditions match', async () => {
+    // GET own todo with matching vs non-matching client query filter
+    const nonMatchingGet = await server.request.get(
+      '/api/v1/todos/id/1?title_eq=Wrong+Title',
+      {
+        headers: {
+          authorization: `Bearer ${user1Token}`,
+        },
+      },
+    );
+    expect(nonMatchingGet.status()).toBe(200);
+    expect((await nonMatchingGet.json()).data.data).toBeNull();
+
+    // GET own todo
+    const getRes = await server.request.get(
+      '/api/v1/todos/id/1?title_eq=User+1+Todo',
+      {
+        headers: {
+          authorization: `Bearer ${user1Token}`,
+        },
+      },
+    );
+    expect(getRes.status()).toBe(200);
+    expect((await getRes.json()).data.data.id).toBe(1);
+
+    // PATCH own todo with non-matching client query filter -> 404
+    const mismatchPatch = await server.request.patch(
+      '/api/v1/todos/id/1?title_eq=Wrong+Title',
+      {
+        headers: {
+          authorization: `Bearer ${user1Token}`,
+        },
+        data: {title: 'Should Not Apply'},
+      },
+    );
+    expect(mismatchPatch.status()).toBe(404);
+
+    // PATCH own todo
+    const patchRes = await server.request.patch('/api/v1/todos/id/1', {
+      headers: {
+        authorization: `Bearer ${user1Token}`,
+      },
+      data: {title: 'Updated User 1 Todo'},
+    });
+    expect(patchRes.status()).toBe(200);
+
+    // Archive own todo, then confirm DELETE /id/1 does not delete it because status_eq = active SSP fails
+    await server.app.db.query('UPDATE todos SET status = ? WHERE id = ?', [
+      'archived',
+      1,
+    ]);
+    const blockedDelRes = await server.request.delete('/api/v1/todos/id/1', {
+      headers: {
+        authorization: `Bearer ${user1Token}`,
+        'content-type': 'text/plain',
+      },
+    });
+    expect(blockedDelRes.status()).toBe(204);
+    const stillThere = await server.app.db.query<{id: number}>(
+      'SELECT id FROM todos WHERE id = ?',
+      [1],
+    );
+    expect(stillThere.rows.length).toBe(1);
+
+    // Reactivate and delete own todo
+    await server.app.db.query('UPDATE todos SET status = ? WHERE id = ?', [
+      'active',
+      1,
+    ]);
+    const delRes = await server.request.delete('/api/v1/todos/id/1', {
+      headers: {
+        authorization: `Bearer ${user1Token}`,
+        'content-type': 'text/plain',
+      },
+    });
+    expect(delRes.status()).toBe(204);
+    const afterDel = await server.app.db.query<{id: number}>(
+      'SELECT id FROM todos WHERE id = ?',
+      [1],
+    );
+    expect(afterDel.rows.length).toBe(0);
   });
 });

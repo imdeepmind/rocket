@@ -3,6 +3,7 @@ import {expect, test} from 'vitest';
 import {
   buildAllQueryProperties,
   buildFilterQueryProperties,
+  buildModelFilterQueryProperties,
   buildSortQueryProperties,
 } from '@/lib/schema/query';
 
@@ -124,4 +125,33 @@ test('should build filter query properties', () => {
     },
   };
   expect(buildFilterQueryProperties('age', field)).toEqual(expectedSchema);
+});
+
+test('buildModelFilterQueryProperties should exclude secret fields and optional excludeField', () => {
+  const model: ModelConfig = {
+    fields: {
+      id: {type: 'integer', primaryKey: true, query: ['eq']},
+      name: {type: 'string', query: ['eq']},
+      secretCode: {type: 'string', secret: true, query: ['eq']},
+    },
+  };
+
+  const publicResult = buildModelFilterQueryProperties(
+    model,
+    undefined,
+    false,
+    'id',
+  );
+  expect(publicResult).not.toHaveProperty('id_eq');
+  expect(publicResult).toHaveProperty('name_eq');
+  expect(publicResult).not.toHaveProperty('secretCode_eq');
+
+  const bypassResult = buildModelFilterQueryProperties(
+    model,
+    undefined,
+    true,
+    'id',
+  );
+  expect(bypassResult).toHaveProperty('name_eq');
+  expect(bypassResult).toHaveProperty('secretCode_eq');
 });

@@ -2,7 +2,10 @@ import {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 
 import {getApiRouteTargets, ResolvedApiPolicy} from '@/lib/config/api';
 import {generateJSONValidationSchema} from '@/lib/schema/body';
-import {buildAllQueryProperties} from '@/lib/schema/query';
+import {
+  buildAllQueryProperties,
+  buildModelFilterQueryProperties,
+} from '@/lib/schema/query';
 import {
   buildSecurityArray,
   getResponseStructureSchema,
@@ -109,17 +112,15 @@ function registerIndexEndpoint(
       whereClauses.push(`"${fieldName}" = $${paramIndex++}`);
       values.push(params[fieldName]);
 
-      if (!isUnique) {
-        const {
-          whereClauses: filterClauses,
-          values: filterValues,
-          nextParamIndex,
-        } = applyFilters(queryParams, paramIndex);
+      const {
+        whereClauses: filterClauses,
+        values: filterValues,
+        nextParamIndex,
+      } = applyFilters(queryParams, paramIndex);
 
-        whereClauses.push(...filterClauses);
-        values.push(...filterValues);
-        paramIndex = nextParamIndex;
-      }
+      whereClauses.push(...filterClauses);
+      values.push(...filterValues);
+      paramIndex = nextParamIndex;
 
       query += ` WHERE ${whereClauses.join(' AND ')}`;
 
@@ -205,7 +206,11 @@ function generateSchema(
 
   const effectiveQueries = policy.supportedQueries;
   const queryProperties = isUnique
-    ? {}
+    ? buildModelFilterQueryProperties(
+        model,
+        effectiveQueries,
+        policy.bypassSecret,
+      )
     : buildAllQueryProperties(model, effectiveQueries, policy.bypassSecret);
 
   const excludeSecret = !policy.bypassSecret;

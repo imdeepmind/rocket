@@ -1,12 +1,12 @@
 import {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 
 import {getApiRouteTargets, ResolvedApiPolicy} from '@/lib/config/api';
-import {buildFilterQueryProperties} from '@/lib/schema/query';
+import {buildModelFilterQueryProperties} from '@/lib/schema/query';
 import {
   buildSecurityArray,
   getResponseStructureSchema,
 } from '@/lib/schema/response';
-import {getPublicFields, mapDataTypeToJsonSchema} from '@/lib/schema/types';
+import {mapDataTypeToJsonSchema} from '@/lib/schema/types';
 import {buildPreValidation} from '@/lib/server/prevalidation';
 import {applyFilters} from '@/lib/sql/filters';
 
@@ -65,7 +65,6 @@ function registerDeleteEndpoint(
   apiIdentifier: string,
   policy: ResolvedApiPolicy,
 ): void {
-  const isUnique = field.primaryKey || field.unique;
   const schema: Record<string, unknown> = generateSchema(
     fieldName,
     field,
@@ -73,7 +72,6 @@ function registerDeleteEndpoint(
     modelName,
     config,
     policy,
-    isUnique,
   );
 
   const path = `/${variant}/${modelName}/${fieldName}/:${fieldName}`;
@@ -110,17 +108,15 @@ function registerDeleteEndpoint(
       whereClauses.push(`"${columnName}" = $${paramIndex++}`);
       values.push(value);
 
-      if (!isUnique) {
-        const {
-          whereClauses: filterClauses,
-          values: filterValues,
-          nextParamIndex,
-        } = applyFilters(queryParams, paramIndex, [fieldName]);
+      const {
+        whereClauses: filterClauses,
+        values: filterValues,
+        nextParamIndex,
+      } = applyFilters(queryParams, paramIndex, [fieldName]);
 
-        whereClauses.push(...filterClauses);
-        values.push(...filterValues);
-        paramIndex = nextParamIndex;
-      }
+      whereClauses.push(...filterClauses);
+      values.push(...filterValues);
+      paramIndex = nextParamIndex;
 
       const query = `DELETE FROM "${tableName}" WHERE ${whereClauses.join(' AND ')};`;
 
@@ -148,26 +144,16 @@ function generateSchema(
   modelName: string,
   config: ResolvedAppConfig,
   policy: ResolvedApiPolicy,
-  isUnique?: boolean,
 ) {
   const paramSchema = mapDataTypeToJsonSchema(field.type);
 
   const effectiveQueries = policy.supportedQueries;
-  const queryProperties: Record<string, object> = {};
-
-  if (!isUnique) {
-    const fields = policy.bypassSecret
-      ? Object.entries(model.fields)
-      : getPublicFields(model);
-
-    for (const [fName, f] of fields) {
-      if (fName === fieldName) continue;
-      Object.assign(
-        queryProperties,
-        buildFilterQueryProperties(fName, f, effectiveQueries),
-      );
-    }
-  }
+  const queryProperties = buildModelFilterQueryProperties(
+    model,
+    effectiveQueries,
+    policy.bypassSecret,
+    fieldName,
+  );
 
   const schema: Record<string, unknown> = {
     summary: `Delete ${capitalizeFirstLetter(modelName)} records by ${fieldName}`,
