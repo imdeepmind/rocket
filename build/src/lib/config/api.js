@@ -1,0 +1,89 @@
+import { AUTH_USER_MODEL, INTERNAL_AUTH_MODELS, } from '../../lib/auth/better-auth/models.js';
+import { AUTH_OPERATION_MAP } from '../../lib/config/auth-operations.js';
+import { buildApiIdentifier, parseApiIdentifier } from '../../lib/config/identifier.js';
+import { deriveApiTags } from '../../lib/config/tags.js';
+/**
+ * Resolve the effective policy for one API identifier.
+ *
+ * Rules:
+ *   - internal Better Auth tables (`session`, `account`, `verification`,
+ *     `apikey`, `twoFactor`) are always disabled regardless of overrides
+ *   - otherwise explicit `enabled` wins; otherwise `disableModelAPIs` on the
+ *     model turns `model` / `aggregate` routes off; otherwise on
+ *   - `authorization` explicit wins, else the global auth flag
+ *   - `bypassSecret` explicit or `false`
+ *   - `webhooks` / `serverSideParams` configured or `[]`
+ *   - `supportedQueries` / `supportedAggregations` stay `undefined` when absent
+ *   - scalar fields inherit base → variant
+ */
+export function resolveApiPolicy(config, identifier) {
+    const parsed = parseApiIdentifier(identifier);
+    const defaultVariant = config.application.dangerouslyOverrideDefaultVariant;
+    const baseIdentifier = parsed
+        ? buildApiIdentifier(parsed.module, defaultVariant, parsed.model, parsed.field, parsed.operation)
+        : identifier;
+    const override = config.apis[identifier];
+    const baseOverride = config.apis[baseIdentifier];
+    const isModelScoped = parsed?.module === 'model' || parsed?.module === 'aggregate';
+    const isHardBlockedInternalModel = Boolean(config.authentication.enabled) &&
+        isModelScoped &&
+        INTERNAL_AUTH_MODELS.has(parsed.model);
+    const isModelApiDisabled = isModelScoped &&
+        Boolean(config.data.models[parsed.model]?.disableModelAPIs);
+    const enabled = isHardBlockedInternalModel
+        ? false
+        : (override?.enabled ?? baseOverride?.enabled ?? !isModelApiDisabled);
+    const rawRoles = override?.roles ?? baseOverride?.roles;
+    let roles;
+    if (rawRoles && config.rbac?.enabled && config.rbac.roles) {
+        roles = new Set(rawRoles);
+    }
+    const defaultAuthorization = parsed?.module === 'auth'
+        ? Boolean(config.authentication.enabled &&
+            AUTH_OPERATION_MAP[parsed.operation]?.requireAuth)
+        : config.authentication.enabled;
+    return {
+        enabled,
+        tags: override?.tags ?? baseOverride?.tags ?? deriveApiTags(identifier),
+        authorization: override?.authorization ??
+            baseOverride?.authorization ??
+            defaultAuthorization,
+        bypassSecret: override?.bypassSecret ?? baseOverride?.bypassSecret ?? false,
+        webhooks: override?.webhooks ?? [],
+        serverSideParams: override?.serverSideParams ?? [],
+        supportedQueries: override?.supportedQueries,
+        supportedAggregations: override?.supportedAggregations,
+        ...(roles !== undefined ? { roles } : {}),
+    };
+}
+/**
+ * Enumerate the default + configured-variant route targets for an API, in
+ * registration order. Targets whose policy resolves to disabled are omitted.
+ */
+export function getApiRouteTargets(config, module, model, field, operation) {
+    const defaultVariant = config.application.dangerouslyOverrideDefaultVariant;
+    const defaultIdentifier = buildApiIdentifier(module, defaultVariant, model, field, operation);
+    const variants = [
+        defaultVariant,
+        ...(config.apiVariants[defaultIdentifier]?.variants ?? []),
+    ];
+    const targets = [];
+    for (const variant of new Set(variants)) {
+        const identifier = buildApiIdentifier(module, variant, model, field, operation);
+        const policy = resolveApiPolicy(config, identifier);
+        if (policy.enabled) {
+            targets.push({ identifier, variant, policy });
+        }
+    }
+    return targets;
+}
+/**
+ * Resolve the API identifier and effective policy for an auth route operation.
+ */
+export function resolveAuthRouteTarget(config, operation) {
+    const defaultVariant = config.application.dangerouslyOverrideDefaultVariant;
+    const identifier = buildApiIdentifier('auth', defaultVariant, AUTH_USER_MODEL, 'unknown', operation);
+    const policy = resolveApiPolicy(config, identifier);
+    return { identifier, policy };
+}
+//# sourceMappingURL=api.js.map
