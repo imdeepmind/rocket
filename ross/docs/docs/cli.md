@@ -46,7 +46,6 @@ If neither the flag nor the environment variable is set, ROSS searches the curre
 1. `ross.json` *(recommended default)*
 2. `config.json`
 3. `ross.config.json`
-4. `example_config.json`
 
 If none of these candidate files exist, ROSS exits with an error:
 
@@ -61,6 +60,7 @@ No configuration file found. Provide one via -c, --config <path> or create a ros
 Starts the development server. In development mode:
 
 - Compiles custom TypeScript function endpoints declared in `customEndpoints` into standalone bundles under `.ross/functions/` before starting the server.
+- Sets `process.env.NODE_ENV` to `'development'`.
 - Displays a startup welcome banner with server URL and Swagger documentation link.
 - Prints a list of all registered models and custom API endpoints.
 - Enables Swagger UI (by default at `/api/docs`).
@@ -108,6 +108,7 @@ ross dev -c ./my-config.json
 
 Starts the server in production mode.
 
+- Sets `process.env.NODE_ENV` to `'prod'`.
 - Suppresses developer banners for clean container log output.
 - Listens for `SIGINT` and `SIGTERM` signals for graceful shutdown (drains connections and closes database pools).
 
@@ -136,6 +137,7 @@ ross serve -p 8080
 
 Builds all custom TypeScript function endpoints declared in your configuration file into standalone, single-file bundles under `.ross/functions/`.
 
+- Sets `process.env.NODE_ENV` to `'prod'`.
 - Bundles source files with `esbuild` targeting Node.js 24 with ESM output and source maps.
 - Deduplicates compilation: each unique TypeScript source file is compiled exactly once, even if referenced by multiple endpoints with different exported handlers.
 - Validates that every named handler function is properly exported as a callable function from the bundle.
@@ -178,7 +180,7 @@ ross migrate [options]
 #### Options
 
 - `-c, --config <path>`: Path to configuration file.
-- `-m, --mode <mode>`: Mode to resolve the configuration in: `dev` or `prod` (default: `dev`). Use `prod` in deployment pipelines so the production database requirements are enforced.
+- `-m, --mode <mode>`: Mode to resolve the configuration in: `dev` or `prod` (default: `dev`). Also sets `process.env.NODE_ENV` to the selected mode. Use `prod` in deployment pipelines so the production database requirements are enforced.
 - `--dangerously-allow-ddl`: Allow custom migration scripts containing DDL statements (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`) to execute. By default, custom migrations enforce DML-only safety to protect declarative model schemas.
 - `--hints <json-or-file>`: JSON array or path to a JSON file of migration hints for resolving ambiguous renames/creations or data-loss confirmations non-interactively.
 - `-f, --force`: Auto-confirm schema creations and data-loss operations without prompting.
@@ -230,7 +232,7 @@ ross check [options]
 #### Options
 
 - `-c, --config <path>`: Path to configuration file.
-- `-m, --mode <mode>`: Mode to validate against: `dev` or `prod` (default: `dev`).
+- `-m, --mode <mode>`: Mode to validate against: `dev` or `prod` (default: `dev`). Also sets `process.env.NODE_ENV` to the selected mode.
 
 #### Examples
 
@@ -253,7 +255,7 @@ ross config show [options]
 #### Options
 
 - `-c, --config <path>`: Path to configuration file.
-- `-m, --mode <mode>`: Mode: `dev` or `prod` (default: `dev`).
+- `-m, --mode <mode>`: Mode: `dev` or `prod` (default: `dev`). Also sets `process.env.NODE_ENV` to the selected mode.
 - `--raw`: Print raw configuration with unredacted secrets.
 
 #### Examples
@@ -285,7 +287,7 @@ ross routes [options]
 #### Options
 
 - `-c, --config <path>`: Path to configuration file.
-- `-m, --mode <mode>`: Mode: `dev` or `prod` (default: `dev`).
+- `-m, --mode <mode>`: Mode: `dev` or `prod` (default: `dev`). Also sets `process.env.NODE_ENV` to the selected mode.
 
 #### Examples
 
