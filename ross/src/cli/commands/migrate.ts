@@ -18,6 +18,8 @@ export async function handleMigrate(options: MigrateCLIOptions): Promise<void> {
   let migrationFailed = false;
   try {
     const mode = options.mode ?? 'dev';
+    process.env.NODE_ENV = mode;
+
     const configPath = resolveConfigPath(options.config);
     const configDir = path.dirname(path.resolve(configPath));
     const loadedConfig = loadConfigFile(configPath);

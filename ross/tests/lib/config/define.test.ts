@@ -53,8 +53,8 @@ describe('defineConfig', () => {
     expect(config.application.name).toBe('From Env');
   });
 
-  it('should default to prod mode when NODE_ENV is production', () => {
-    vi.stubEnv('NODE_ENV', 'production');
+  it('should default to prod mode when NODE_ENV is prod', () => {
+    vi.stubEnv('NODE_ENV', 'prod');
 
     const config = defineConfig(minimalConfig);
 
@@ -62,7 +62,7 @@ describe('defineConfig', () => {
   });
 
   it('should let an explicit mode override NODE_ENV', () => {
-    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NODE_ENV', 'prod');
 
     const config = defineConfig(minimalConfig, {mode: 'dev'});
 
@@ -90,7 +90,7 @@ describe('defineConfig', () => {
   });
 
   it('should validate the resolved configuration', () => {
-    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NODE_ENV', 'prod');
 
     expect(() => defineConfig({})).toThrow(/infrastructure.database/);
   });

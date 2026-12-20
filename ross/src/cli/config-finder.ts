@@ -9,7 +9,6 @@ export const DEFAULT_CONFIG_CANDIDATES = [
   'ross.json',
   'config.json',
   'ross.config.json',
-  'example_config.json',
 ];
 
 /**

@@ -14,6 +14,8 @@ export async function handleConfigShow(
   options: ConfigShowCLIOptions,
 ): Promise<void> {
   const mode = options.mode ?? 'dev';
+  process.env.NODE_ENV = mode;
+
   try {
     const configPath = resolveConfigPath(options.config);
     const loadedConfig = loadConfigFile(configPath);
@@ -42,6 +44,8 @@ export async function handleConfigValidate(
   options: ConfigValidateCLIOptions,
 ): Promise<void> {
   const mode = options.mode ?? 'dev';
+  process.env.NODE_ENV = mode;
+
   try {
     const configPath = resolveConfigPath(options.config);
     const loadedConfig = loadConfigFile(configPath);

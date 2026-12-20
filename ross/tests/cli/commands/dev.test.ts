@@ -78,7 +78,7 @@ describe('cli/commands/dev', () => {
 
     await handleDev({});
 
-    expect(process.env.NODE_ENV).toBe('development');
+    expect(process.env.NODE_ENV).toBe('dev');
     expect(configFinder.resolveConfigPath).toHaveBeenCalledWith(undefined);
     expect(configFinder.loadConfigFile).toHaveBeenCalledWith('/app/ross.json');
     expect(resolveAndValidateConfig).toHaveBeenCalledWith(

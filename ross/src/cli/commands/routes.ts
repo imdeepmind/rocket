@@ -40,6 +40,8 @@ function getMethodColor(method: string): string {
 export async function handleRoutes(options: RoutesCLIOptions): Promise<void> {
   try {
     const mode = options.mode ?? 'dev';
+    process.env.NODE_ENV = mode;
+
     const configPath = resolveConfigPath(options.config);
     const configDir = path.dirname(path.resolve(configPath));
     const loadedConfig = loadConfigFile(configPath);

@@ -23,7 +23,7 @@ export async function handleStart(options: StartCLIOptions): Promise<void> {
   const loadedConfig = loadConfigFile(configPath);
   const resolvedConfig = resolveAndValidateConfig(
     loadedConfig,
-    'prod',
+    process.env.NODE_ENV,
     configDir,
     options,
   );

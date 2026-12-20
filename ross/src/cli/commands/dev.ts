@@ -19,7 +19,7 @@ import {setupGracefulShutdown} from '../shutdown';
  * Handles 'ross dev' command execution.
  */
 export async function handleDev(options: DevCLIOptions): Promise<void> {
-  process.env.NODE_ENV = 'development';
+  process.env.NODE_ENV = 'dev';
 
   const configPath = resolveConfigPath(options.config);
   const loadedConfig = loadConfigFile(configPath);
@@ -29,7 +29,7 @@ export async function handleDev(options: DevCLIOptions): Promise<void> {
   try {
     resolvedConfig = resolveAndValidateConfig(
       loadedConfig,
-      'dev',
+      process.env.NODE_ENV,
       configDir,
       options,
     );

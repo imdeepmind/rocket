@@ -22,7 +22,7 @@ export function defineConfig(
   options: DefineConfigOptions = {},
 ): ResolvedAppConfig {
   const mode =
-    options.mode ?? (process.env.NODE_ENV === 'production' ? 'prod' : 'dev');
+    options.mode ?? (process.env.NODE_ENV === 'prod' ? 'prod' : 'dev');
 
   return resolveAndValidateConfig(config, mode, options.configDir);
 }

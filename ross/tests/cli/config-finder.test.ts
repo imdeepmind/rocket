@@ -117,14 +117,14 @@ describe('config-finder', () => {
       expect(result).toBe(path.resolve('/app', 'config.json'));
     });
 
-    it('finds example_config.json as fallback', () => {
+    it('finds ross.config.json as fallback', () => {
       vi.mocked(fs.existsSync).mockImplementation(p =>
-        String(p).endsWith('example_config.json'),
+        String(p).endsWith('ross.config.json'),
       );
       vi.mocked(fs.statSync).mockReturnValue({isFile: () => true} as fs.Stats);
 
       const result = resolveConfigPath(undefined, '/app');
-      expect(result).toBe(path.resolve('/app', 'example_config.json'));
+      expect(result).toBe(path.resolve('/app', 'ross.config.json'));
     });
 
     it('throws when no candidate exists', () => {

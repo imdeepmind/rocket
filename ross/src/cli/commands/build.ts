@@ -13,7 +13,9 @@ import {loadConfigFile, resolveConfigPath} from '../config-finder';
  * Handles 'ross build' command execution.
  */
 export async function handleBuild(options: BuildCLIOptions): Promise<void> {
+  process.env.NODE_ENV = 'prod';
   const verbose = Boolean(options.verbose);
+
   try {
     const configPath = resolveConfigPath(options.config);
     const configDir = path.dirname(path.resolve(configPath));
