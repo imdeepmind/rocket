@@ -2,6 +2,7 @@ import {HTTPMethod, Mode} from './index';
 
 export type DBEngine = 'sqlite' | 'postgres' | 'mysql';
 export type CacheDbEngine = 'redis' | 'memory' | 'memcached';
+export type StorageEngine = 's3';
 export type DataType =
   | 'integer'
   | 'string'
@@ -13,7 +14,8 @@ export type DataType =
   | 'json'
   | 'enum'
   | 'uuid'
-  | 'ulid';
+  | 'ulid'
+  | 'file';
 export type LogLevel =
   | 'trace'
   | 'debug'
@@ -148,6 +150,7 @@ export interface ModelFieldConfig {
   query?: QueryOperation[];
   aggregations?: Aggregation[];
   values?: string[];
+  file?: FileFieldOptions;
 }
 
 export interface ModelIndexConfig {
@@ -403,6 +406,37 @@ export type EmailConfig =
   | AwsSesEmailConfig
   | SendgridEmailConfig;
 
+export interface FileFieldOptions {
+  maxSize?: number;
+  mimeTypes?: string[];
+  prefix?: string;
+}
+
+export interface StorageConnectionConfig {
+  bucket: string;
+  region: string;
+  endpoint?: string;
+  forcePathStyle?: boolean;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+}
+
+export interface StorageConfig {
+  engine: StorageEngine;
+  access: 'public' | 'private';
+  connection: StorageConnectionConfig;
+  publicBaseUrl?: string;
+  presignedUrlExpiresIn?: string;
+}
+
+export interface ResolvedStorageConfig {
+  engine: StorageEngine;
+  access: 'public' | 'private';
+  connection: StorageConnectionConfig;
+  publicBaseUrl?: string;
+  presignedUrlExpiresIn: string;
+}
+
 export interface IntegrationsConfig {
   email?: EmailConfig;
 }
@@ -410,6 +444,7 @@ export interface IntegrationsConfig {
 export interface InfrastructureConfig {
   database: DatabaseConfig;
   cache?: CacheDbConfig;
+  storage?: StorageConfig;
 }
 
 export interface ApiVariantEntry {
@@ -439,6 +474,7 @@ export interface DocsConfigInput extends Omit<Partial<DocsConfig>, 'openapi'> {
 export interface InfrastructureConfigInput {
   database?: DatabaseConfig;
   cache?: CacheDbConfig;
+  storage?: StorageConfig;
 }
 
 export interface ModelConfigInput extends Omit<
@@ -538,6 +574,7 @@ export type ResolvedCacheConfig =
 export interface ResolvedInfrastructureConfig {
   database: ResolvedDatabaseConfig;
   cache: ResolvedCacheConfig;
+  storage?: ResolvedStorageConfig;
 }
 
 export interface ResolvedModelFieldConfig {
@@ -552,6 +589,7 @@ export interface ResolvedModelFieldConfig {
   aggregations: Aggregation[];
   default?: unknown;
   values?: string[];
+  file?: FileFieldOptions;
 }
 
 export interface ResolvedModelIndexConfig {

@@ -39,7 +39,7 @@ Every route in ROSS has a deterministic, five-segment **API Identifier** formatt
 
 | Segment | Description | Allowed Values |
 | --- | --- | --- |
-| `<module>` | The subsystem or route generator | `model`, `aggregate`, `auth`, `custom` |
+| `<module>` | The subsystem or route generator | `model`, `aggregate`, `storage`, `auth`, `custom` |
 | `<variant>` | The API version or route prefix | `v1` (default) |
 | `<model>` | Target model name or scope | Model name from `data.models`, or `all` for custom endpoints |
 | `<field>` | Target field name or placeholder | Target field name for field-scoped routes, or `unknown` |
@@ -91,7 +91,18 @@ Generated when `authentication.enabled: true`:
 | `auth.<variant>.users.unknown.apiKeysCreate` | `POST /api/auth/api-keys` | Create a per-user API key. |
 | `auth.<variant>.users.unknown.mfaEnable` | `POST /api/auth/mfa/enable` | Enable two-factor authentication (TOTP / OTP). |
 
-### 4. Custom Endpoints (`custom`)
+### 4. Storage Routes (`storage`)
+
+Generated when `infrastructure.storage` is configured and a model defines fields with `"type": "file"`:
+
+| API Identifier Pattern | HTTP Method & Path | Description |
+| --- | --- | --- |
+| `storage.<variant>.<model>.<field>.uploadUrl` | `POST /api/{variant}/{model}/{field}/upload-url` | Generate a presigned POST upload policy and create a pending `storage_objects` record. |
+| `storage.<variant>.<model>.<field>.downloadUrl` | `POST /api/{variant}/{model}/{field}/download-url` | Resolve 1–100 attached file IDs to direct public URLs or presigned `GET` URLs. |
+
+See [File Fields & Storage APIs](./storage/files-and-apis.md) for request/response formats.
+
+### 5. Custom Endpoints (`custom`)
 
 Generated for user-defined SQL or JavaScript/TypeScript function endpoints in `customEndpoints`:
 

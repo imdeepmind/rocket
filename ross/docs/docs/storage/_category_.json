@@ -1,0 +1,8 @@
+{
+  "label": "Storage",
+  "position": 8,
+  "link": {
+    "type": "generated-index",
+    "description": "Configure S3-compatible object storage, file model fields, and presigned upload/download endpoints in ROSS."
+  }
+}

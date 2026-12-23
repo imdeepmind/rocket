@@ -153,6 +153,7 @@ Every field requires a `type` property specifying its data type:
 | `"enum"` | Restricted string matching a defined list of `values`. | Custom enum type | `enum(...)` | `text` |
 | `"uuid"` | 36-character Universally Unique Identifier. | `uuid` | `varchar(36)` | `text` |
 | `"ulid"` | 26-character Lexicographically Sortable Identifier. | `text` | `varchar(26)` | `text` |
+| `"file"` | Reference (`storage_objects.id`) to an S3-compatible stored file. Requires `infrastructure.storage`. | `text` | `text` | `text` |
 
 ## Field Attributes
 
@@ -168,6 +169,7 @@ Each field in `fields` accepts the following attributes:
 | `default` | `any` | — | Default value applied on insert. Can be a literal primitive or an object with `{ "raw": "<sql>" }`. |
 | `secret` | `boolean` | `false` | Marks a field as sensitive (passwords, tokens, salts). Stripped from API responses and search. |
 | `values` | `string[]` | — | Array of allowed string options. **Required** when `type: "enum"`. |
+| `file` | `object` | — | Optional file upload rules (`maxSize`, `mimeTypes`, `prefix`). Only allowed when `type: "file"`. |
 | `apis` | `string[]` | `[]` | List of REST endpoint operations enabled for this specific field. |
 | `query` | `string[]` | `[]` | List of query filter operators allowed on this field in `GET` requests. |
 | `aggregations` | `string[]` | `[]` | List of aggregation functions allowed on this field in aggregation endpoints. |
@@ -247,6 +249,27 @@ Enum fields restrict stored values to an explicit list of allowed strings:
 - In MySQL: Configured as a native `ENUM('user', 'manager', 'admin')` column.
 - In SQLite: Stored as text with runtime and schema validation.
 
+### File Fields (`type: "file"`)
+
+File fields store a reference ID to an object managed in `infrastructure.storage` (S3-compatible storage). ROSS automatically generates presigned `upload-url` and batch `download-url` endpoints, verifies uploads on attach, resolves `{ id, key, url }` objects on read, and cleans up objects on delete or replacement:
+
+```json
+{
+  "cover": {
+    "type": "file",
+    "nullable": true,
+    "apis": ["edit", "delete"],
+    "file": {
+      "maxSize": 5242880,
+      "mimeTypes": ["image/png", "image/jpeg", "image/webp"],
+      "prefix": "blog-covers"
+    }
+  }
+}
+```
+
+See [Storage Introduction](../storage/introduction.md) and [File Fields & Storage APIs](../storage/files-and-apis.md) for full configuration and API details.
+
 ## API Operations (`apis`)
 
 The `apis` array controls which field-specific REST endpoints ROSS generates:
@@ -255,8 +278,8 @@ The `apis` array controls which field-specific REST endpoints ROSS generates:
 | --- | --- | --- | --- |
 | `"index"` | `integer`, `decimal`, `string`, `enum`, `uuid`, `ulid` | `GET /api/v1/<model>/<field>/:<field>` | Look up records by this field's value. Returns a single object if unique, or a paginated array if non-unique. |
 | `"search"` | `string` | `GET /api/v1/<model>/search/<field>?<field>_search=<term>` | Case-insensitive substring search matching text on this specific field. |
-| `"edit"` | `integer`, `decimal`, `string`, `enum`, `uuid`, `ulid` | `PATCH` / `PUT /api/v1/<model>/<field>/:<field>` | Update records matching the specified field parameter. |
-| `"delete"` | `integer`, `decimal`, `string`, `enum`, `uuid`, `ulid` | `DELETE /api/v1/<model>/<field>/:<field>` | Delete records matching the specified field parameter. |
+| `"edit"` | `integer`, `decimal`, `string`, `enum`, `uuid`, `ulid`, `file` | `PATCH` / `PUT /api/v1/<model>/<field>/:<field>` | Update records matching the specified field parameter. |
+| `"delete"` | `integer`, `decimal`, `string`, `enum`, `uuid`, `ulid`, `file` | `DELETE /api/v1/<model>/<field>/:<field>` | Delete records matching the specified field parameter. |
 
 :::info[Search Is Restricted to String Fields]
 

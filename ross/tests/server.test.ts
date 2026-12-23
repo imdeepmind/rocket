@@ -268,9 +268,9 @@ describe('Server', () => {
   it('should register plugins and routes', async () => {
     await runStart('dev');
 
-    // db, cache, response, ssp, webhook, auth (always), swagger, swagger-ui,
-    // and the /api prefix
-    expect(mockApp.register).toHaveBeenCalledTimes(11);
+    // db, cache, storage, response, ssp, webhook, auth (always), swagger,
+    // swagger-ui, and the /api prefix
+    expect(mockApp.register).toHaveBeenCalledTimes(12);
 
     const prefixCall = mockApp.register.mock.calls.find(
       ([, opts]) => opts?.prefix === '/api',
@@ -290,8 +290,8 @@ describe('Server', () => {
     } as unknown as AppConfig;
     await startServer(resolve(disabledSwaggerConfig, 'prod'));
 
-    // db, cache, response, ssp, webhook, auth (always), and the /api prefix
-    expect(mockApp.register).toHaveBeenCalledTimes(8);
+    // db, cache, storage, response, ssp, webhook, auth (always), and the /api prefix
+    expect(mockApp.register).toHaveBeenCalledTimes(9);
   });
 
   it('should not register routes if models are missing/empty', async () => {

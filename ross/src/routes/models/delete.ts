@@ -9,6 +9,12 @@ import {
 import {mapDataTypeToJsonSchema} from '@/lib/schema/types';
 import {buildPreValidation} from '@/lib/server/prevalidation';
 import {applyFilters} from '@/lib/sql/filters';
+import {
+  deleteStorageKeysBestEffort,
+  getFileFields,
+  markFilesDeletedAndGetKeys,
+  selectFileValuesForWhere,
+} from '@/lib/storage/service';
 
 import {
   ModelConfig,
@@ -119,10 +125,33 @@ function registerDeleteEndpoint(
       paramIndex = nextParamIndex;
 
       const query = `DELETE FROM "${tableName}" WHERE ${whereClauses.join(' AND ')};`;
+      const fileFieldNames = getFileFields(model).map(([name]) => name);
+      let keysToDelete: string[] = [];
 
       let tx;
       try {
         tx = await app.db.beginTransaction();
+        if (fileFieldNames.length > 0 && app.storage) {
+          const existingRows = await selectFileValuesForWhere(
+            tx,
+            tableName,
+            fileFieldNames,
+            whereClauses.join(' AND '),
+            values,
+          );
+          const fileIds: string[] = [];
+          for (const row of existingRows) {
+            for (const fname of fileFieldNames) {
+              const val = row[fname];
+              if (typeof val === 'string' && val.length > 0) {
+                fileIds.push(val);
+              }
+            }
+          }
+          if (fileIds.length > 0) {
+            keysToDelete = await markFilesDeletedAndGetKeys(tx, fileIds);
+          }
+        }
         await tx.query(query, values);
         await tx.commit();
       } catch (err) {
@@ -130,6 +159,10 @@ function registerDeleteEndpoint(
         throw err;
       } finally {
         tx?.release();
+      }
+
+      if (keysToDelete.length > 0) {
+        await deleteStorageKeysBestEffort(app, keysToDelete);
       }
 
       return reply.status(204).send();

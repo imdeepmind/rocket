@@ -52,6 +52,8 @@ export function deriveApiTags(identifier: string): string[] {
       return [modelTag, 'Auth', getAuthOperationTag(parsed.operation)];
     case 'custom':
       return ['Custom Endpoints'];
+    case 'storage':
+      return [modelTag, 'Storage'];
     default:
       return [modelTag];
   }

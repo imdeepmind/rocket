@@ -36,6 +36,7 @@ declare module 'fastify' {
       data: T,
     ) => StructuredResponse<T>;
     cache: import('@/interfaces/cache').ICache;
+    storage: import('@/interfaces/storage').IStorage | null;
     appConfig: ResolvedAppConfig;
     callWebhook: (
       trigger: 'request' | 'response',

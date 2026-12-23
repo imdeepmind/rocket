@@ -1,12 +1,21 @@
 import Ajv from 'ajv';
 
+import {AUTH_USER_MODEL} from '@/lib/auth/better-auth/models';
 import {normalizeSchemaForAjv} from '@/lib/schema/normalize';
+import {
+  INTERNAL_STORAGE_MODEL,
+  isInjectedStorageModel,
+} from '@/lib/storage/models';
 
 import {
   AppConfig,
   JsonSchemaObject,
   JsonSchemaProperty,
 } from '@/interfaces/config';
+
+import {parseDuration} from '@/utils/duration';
+
+const MAX_PRESIGNED_URL_EXPIRES_MS = 7 * 24 * 60 * 60 * 1000;
 
 const ALLOWED_APIS: Record<string, string[]> = {
   integer: ['edit', 'delete', 'index'],
@@ -20,6 +29,7 @@ const ALLOWED_APIS: Record<string, string[]> = {
   enum: ['edit', 'delete', 'index'],
   uuid: ['index', 'edit', 'delete'],
   ulid: ['index', 'edit', 'delete'],
+  file: ['edit', 'delete'],
 };
 
 const ALLOWED_QUERY: Record<string, string[]> = {
@@ -34,6 +44,7 @@ const ALLOWED_QUERY: Record<string, string[]> = {
   enum: ['eq', 'ne', 'in', 'not_in'],
   uuid: ['sort', 'eq', 'ne', 'in', 'not_in'],
   ulid: ['sort', 'eq', 'ne', 'in', 'not_in'],
+  file: [],
 };
 
 const ALLOWED_AGGREGATIONS: Record<string, string[]> = {
@@ -48,6 +59,7 @@ const ALLOWED_AGGREGATIONS: Record<string, string[]> = {
   enum: ['count', 'frequency'],
   uuid: ['count'],
   ulid: ['count'],
+  file: [],
 };
 
 function mapModelTypeToJsonSchema(type: string): string {
@@ -70,6 +82,7 @@ function mapModelTypeToJsonSchema(type: string): string {
     case 'enum':
     case 'uuid':
     case 'ulid':
+    case 'file':
       return 'string';
     /* istanbul ignore next */
     default:
@@ -162,6 +175,30 @@ function validateFieldConstraints(config: AppConfig): string[] {
       if (type === 'enum') {
         if (!values || values.length === 0) {
           errors.push(`${path}: values is required for enum type`);
+        }
+      }
+
+      // File field rules
+      if (type !== 'file' && field.file !== undefined) {
+        errors.push(
+          `${path}/file: "file" options are only allowed for type "file"`,
+        );
+      }
+
+      if (type === 'file') {
+        if (primaryKey) {
+          errors.push(`${path}: file fields cannot be primaryKey`);
+        }
+
+        if (autoIncrement) {
+          errors.push(`${path}: file fields cannot have autoIncrement`);
+        }
+
+        // Disallow file fields on users model
+        if (modelName === AUTH_USER_MODEL) {
+          errors.push(
+            `${path}: file fields on '${AUTH_USER_MODEL}' model are not supported in this version`,
+          );
         }
       }
 
@@ -282,6 +319,36 @@ function validateModelValidation(config: AppConfig, ajv: Ajv): string[] {
   });
 
   errors.push(...validateFieldConstraints(config));
+
+  // Guard reserved internal storage model name
+  const storageModel = config.data.models[INTERNAL_STORAGE_MODEL];
+  if (storageModel && !isInjectedStorageModel(storageModel)) {
+    errors.push(
+      `/data/models/${INTERNAL_STORAGE_MODEL}: model name "${INTERNAL_STORAGE_MODEL}" is reserved for internal storage tracking`,
+    );
+  }
+
+  // Check storage requirement
+  const hasFileFields = Object.values(config.data.models).some(model =>
+    Object.values(model.fields).some(field => field.type === 'file'),
+  );
+  if (hasFileFields && !config.infrastructure?.storage) {
+    errors.push(
+      'infrastructure.storage is required when models use file fields',
+    );
+  }
+
+  // Enforce AWS S3 SigV4 7-day maximum for presigned URL expiry
+  const presignedExpires =
+    config.infrastructure?.storage?.presignedUrlExpiresIn;
+  if (presignedExpires !== undefined) {
+    const ms = parseDuration(presignedExpires);
+    if (ms > MAX_PRESIGNED_URL_EXPIRES_MS) {
+      errors.push(
+        'infrastructure/storage/presignedUrlExpiresIn: cannot exceed 7d (AWS S3 SigV4 limit)',
+      );
+    }
+  }
 
   return errors;
 }

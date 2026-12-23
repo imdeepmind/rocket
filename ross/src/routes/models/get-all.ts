@@ -10,6 +10,7 @@ import {
 import {getPublicFields} from '@/lib/schema/types';
 import {buildPreValidation} from '@/lib/server/prevalidation';
 import {applyFilters} from '@/lib/sql/filters';
+import {getFileFields, resolveFileObjectsForRows} from '@/lib/storage/service';
 
 import {ModelConfig, ResolvedAppConfig} from '@/interfaces/config';
 
@@ -136,12 +137,24 @@ function registerGetAllEndpoint(
 
         await tx.commit();
 
+        const fileFieldNames = getFileFields(model).map(([name]) => name);
+        const rows =
+          fileFieldNames.length > 0 && app.storage
+            ? await resolveFileObjectsForRows(
+                app,
+                config,
+                fileFieldNames,
+                (res.rows || []) as Record<string, unknown>[],
+                {presign: false},
+              )
+            : res.rows || [];
+
         return reply.status(200).send(
           app.buildResponse(
             200,
             `Successfully retrieved records from the ${tableName} table`,
             {
-              data: res.rows || [],
+              data: rows,
               pagination: {
                 page,
                 limit,
@@ -190,6 +203,7 @@ function generateSchema(
           type: 'array',
           items: generateJSONValidationSchema(model, {
             excludeSecretFields: excludeSecret,
+            forResponse: true,
           }),
         },
         pagination: {
