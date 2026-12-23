@@ -1,6 +1,11 @@
 import * as path from 'path';
 
 import {
+  AUDIT_LOG_MODEL,
+  buildAuditLogModel,
+  DEFAULT_AUDIT_FIELDS,
+} from '@/lib/audit/models';
+import {
   buildInjectedAuthModels,
   getLockedUserFields,
   INTERNAL_AUTH_MODELS,
@@ -15,9 +20,11 @@ import {
   ApisConfig,
   AppConfigInput,
   ApplicationConfigInput,
+  AuditConfigInput,
   AuthenticationConfigInput,
   CacheDbConfig,
   CustomEndpointConfig,
+  DBEngine,
   DocsConfigInput,
   DocsInfoConfig,
   ModelConfigInput,
@@ -27,6 +34,7 @@ import {
   RbacConfig,
   ResolvedAppConfig,
   ResolvedApplicationConfig,
+  ResolvedAuditConfig,
   ResolvedAuthenticationConfig,
   ResolvedDatabaseConfig,
   ResolvedDataConfig,
@@ -127,6 +135,9 @@ export const DEFAULT_AUTH_DISABLED = {enabled: false} as const;
 
 /** Resolved RBAC shape when rbac is absent or disabled. */
 export const DEFAULT_RBAC_DISABLED = {enabled: false} as const;
+
+/** Resolved audit shape when audit is absent or disabled. */
+export const DEFAULT_AUDIT_DISABLED = {enabled: false} as const;
 
 /** Default variant segment when `dangerouslyOverrideDefaultVariant` is unset. */
 export const DEFAULT_VARIANT = 'v1';
@@ -408,6 +419,8 @@ export function resolveData(
   data: AppConfigInput['data'],
   authentication?: ResolvedAuthenticationConfig,
   rbac?: RbacConfig,
+  audit?: ResolvedAuditConfig,
+  engine: DBEngine = 'sqlite',
 ): ResolvedDataConfig {
   const resolvedModels: Record<string, ResolvedModelConfig> =
     Object.fromEntries(
@@ -450,6 +463,16 @@ export function resolveData(
         userOverride,
       }),
     );
+  }
+
+  if (audit?.enabled) {
+    if (AUDIT_LOG_MODEL in resolvedModels) {
+      throw new ConfigError(
+        `/data/models/${AUDIT_LOG_MODEL}: model name "${AUDIT_LOG_MODEL}" is reserved when audit is enabled`,
+      );
+    }
+
+    resolvedModels[AUDIT_LOG_MODEL] = buildAuditLogModel(engine);
   }
 
   return {
@@ -497,6 +520,22 @@ export function resolveRbac(input?: RbacConfig): RbacConfig {
 }
 
 // ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+export function resolveAudit(input?: AuditConfigInput): ResolvedAuditConfig {
+  if (!input || input.enabled !== true) {
+    return {...DEFAULT_AUDIT_DISABLED};
+  }
+
+  return {
+    enabled: true,
+    operations: input.operations ? [...input.operations] : [],
+    fields: input.fields ? [...input.fields] : [...DEFAULT_AUDIT_FIELDS],
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
 
@@ -520,6 +559,7 @@ export function resolveConfig(
   const application = resolveApplication(raw.application, cliOptions);
   const authentication = resolveAuthentication(raw.authentication);
   const rbac = resolveRbac(raw.rbac);
+  const audit = resolveAudit(raw.audit);
 
   const infrastructure = resolveInfrastructure(
     raw.infrastructure,
@@ -532,7 +572,13 @@ export function resolveConfig(
     application,
     docs: resolveDocs(raw.docs, mode, application.name),
     infrastructure,
-    data: resolveData(raw.data, authentication, rbac),
+    data: resolveData(
+      raw.data,
+      authentication,
+      rbac,
+      audit,
+      infrastructure.database.engine,
+    ),
     apis: (raw.apis ? clone(raw.apis) : {}) as ApisConfig,
     customEndpoints: raw.customEndpoints
       ? clone(raw.customEndpoints as Record<string, CustomEndpointConfig>)
@@ -541,6 +587,7 @@ export function resolveConfig(
     integrations: raw.integrations ? clone(raw.integrations) : {},
     apiVariants: raw.apiVariants ? clone(raw.apiVariants) : {},
     rbac,
+    audit,
   };
 
   // Inject storage_objects model when storage is configured

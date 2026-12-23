@@ -44,6 +44,10 @@ declare module 'fastify' {
       payload: unknown,
     ) => Promise<void>;
     enforceSSP: (request: import('fastify').FastifyRequest) => void;
+    logAudit: (
+      request: import('fastify').FastifyRequest,
+      reply: import('fastify').FastifyReply,
+    ) => Promise<void>;
     communicate: {
       sendEmail: import('@/interfaces/email').EmailSender;
     };

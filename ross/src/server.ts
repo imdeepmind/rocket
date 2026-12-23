@@ -1,5 +1,6 @@
 import Fastify, {FastifyInstance} from 'fastify';
 
+import auditPlugin from '@/plugin/audit';
 import authPlugin from '@/plugin/auth';
 import cachePlugin from '@/plugin/cache';
 import communicatePlugin from '@/plugin/communicate';
@@ -93,6 +94,9 @@ export async function startServer(
   await app.register(sspPlugin);
   await app.register(webhookPlugin);
   await app.register(authPlugin);
+  if (resolvedConfig.audit.enabled) {
+    await app.register(auditPlugin);
+  }
   // register swagger
   if (resolvedConfig.docs.openapi.enabled) {
     await app.register(swaggerPlugin);
@@ -110,6 +114,12 @@ export async function startServer(
       app.addHook('preHandler', async request => {
         app.enforceSSP(request);
       });
+
+      if (resolvedConfig.audit.enabled) {
+        app.addHook('onResponse', async (request, reply) => {
+          await app.logAudit(request, reply);
+        });
+      }
 
       registerRoutes(app, resolvedConfig);
     },

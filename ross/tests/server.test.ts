@@ -6,6 +6,7 @@ import Fastify, {
 } from 'fastify';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import auditPlugin from '@/plugin/audit';
 import cachePlugin from '@/plugin/cache';
 import communicatePlugin from '@/plugin/communicate';
 import corsPlugin from '@/plugin/cors';
@@ -833,6 +834,41 @@ describe('Server', () => {
         (call: unknown[]) => call[0] === cachePlugin,
       );
       expect(cachePluginCall).toBeDefined();
+    });
+  });
+
+  describe('Audit Configuration', () => {
+    it('should register audit plugin and onResponse hook when audit is enabled', async () => {
+      const configWithAudit: AppConfig = {
+        ...mockConfig,
+        audit: {
+          enabled: true,
+          operations: ['write'],
+        },
+      };
+
+      const registerMock = mockApp.register;
+      const addHookMock = mockApp.addHook;
+      await startServer(resolve(configWithAudit, 'dev'));
+
+      const auditPluginCall = registerMock.mock.calls.find(
+        (call: unknown[]) => call[0] === auditPlugin,
+      );
+      expect(auditPluginCall).toBeDefined();
+      expect(addHookMock).toHaveBeenCalledWith(
+        'onResponse',
+        expect.any(Function),
+      );
+    });
+
+    it('should not register audit plugin when audit is disabled', async () => {
+      const registerMock = mockApp.register;
+      await startServer(resolve(mockConfig, 'dev'));
+
+      const auditPluginCall = registerMock.mock.calls.find(
+        (call: unknown[]) => call[0] === auditPlugin,
+      );
+      expect(auditPluginCall).toBeUndefined();
     });
   });
 

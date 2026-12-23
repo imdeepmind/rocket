@@ -371,6 +371,32 @@ export interface RbacConfig {
   roles?: Record<string, RoleConfig>;
 }
 
+export type AuditOperation = 'read' | 'write' | 'update' | 'delete';
+
+export type AuditOptionalField =
+  | 'apiIdentifier'
+  | 'resource'
+  | 'resourceId'
+  | 'actorId'
+  | 'actorEmail'
+  | 'ipAddress'
+  | 'userAgent'
+  | 'durationMs';
+
+export interface AuditConfigInput {
+  enabled: boolean;
+  operations?: AuditOperation[];
+  fields?: AuditOptionalField[];
+}
+
+export type ResolvedAuditConfig =
+  | {enabled: false}
+  | {
+      enabled: true;
+      operations: AuditOperation[];
+      fields: AuditOptionalField[];
+    };
+
 export interface AwsSesEmailOptions {
   region: string;
   fromEmail: string;
@@ -500,6 +526,7 @@ export interface AppConfigInput {
   integrations?: IntegrationsConfig;
   apiVariants?: Record<string, ApiVariantEntry>;
   rbac?: RbacConfig;
+  audit?: AuditConfigInput;
 }
 
 export interface DefineConfigOptions {
@@ -691,6 +718,7 @@ export interface ResolvedAppConfig {
   integrations: IntegrationsConfig;
   apiVariants: Record<string, ApiVariantEntry>;
   rbac: RbacConfig;
+  audit: ResolvedAuditConfig;
 }
 
 /**
