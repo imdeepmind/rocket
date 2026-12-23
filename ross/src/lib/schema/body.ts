@@ -25,6 +25,7 @@ export function generateJSONValidationSchema(
     excludeSecretFields?: boolean;
     excludeTimestamps?: boolean;
     excludeFields?: Set<string>;
+    forResponse?: boolean;
   } = {},
 ): Record<string, unknown> {
   if (model.validation) {
@@ -59,7 +60,7 @@ export function generateJSONValidationSchema(
   const bodyProperties: Record<string, object> = {};
   for (const [fieldName, field] of fields) {
     bodyProperties[fieldName] = {
-      ...mapDataTypeToJsonSchema(field.type),
+      ...mapDataTypeToJsonSchema(field.type, options.forResponse),
       ...(field.type === 'enum' && field.values ? {enum: field.values} : {}),
       description: `Value for ${fieldName}`,
     };

@@ -70,5 +70,11 @@ export function redactConfig(config: ResolvedAppConfig): ResolvedAppConfig {
     cache.connection.url = redactConnectionUrl(cache.connection.url);
   }
 
+  const storage = redacted.infrastructure.storage;
+
+  if (storage?.connection.secretAccessKey) {
+    storage.connection.secretAccessKey = REDACTED;
+  }
+
   return redacted;
 }

@@ -16,6 +16,11 @@ import {
 } from '@/lib/schema/response';
 import {getPublicFields} from '@/lib/schema/types';
 import {buildPreValidation} from '@/lib/server/prevalidation';
+import {
+  getFileFields,
+  resolveFileObjectsForRows,
+  validateAndAttachFileFields,
+} from '@/lib/storage/service';
 
 import {ModelBody, ModelConfig, ResolvedAppConfig} from '@/interfaces/config';
 
@@ -124,11 +129,38 @@ function registerPostEndpoint(
       const placeholders = values.map((_, index) => `$${index + 1}`).join(', ');
       const query = `INSERT INTO "${tableName}" (${columns}) VALUES (${placeholders});`;
 
+      const fileFields = getFileFields(model);
+      const fileFieldNames = fileFields.map(([name]) => name);
+
       let tx;
       try {
         tx = await app.db.beginTransaction();
+        if (fileFields.length > 0 && app.storage) {
+          await validateAndAttachFileFields(
+            tx,
+            app,
+            config,
+            modelName,
+            fileFields,
+            body,
+            {userId: request.user?.id},
+          );
+        }
         await tx.query(query, values);
         await tx.commit();
+
+        const finalResponseBody =
+          fileFieldNames.length > 0 && app.storage
+            ? (
+                await resolveFileObjectsForRows(
+                  app,
+                  config,
+                  fileFieldNames,
+                  [responseBody as Record<string, unknown>],
+                  {presign: true},
+                )
+              )[0]
+            : responseBody;
 
         return reply
           .status(201)
@@ -136,7 +168,7 @@ function registerPostEndpoint(
             app.buildResponse(
               201,
               `Successfully added the new entry to the ${tableName} table`,
-              responseBody,
+              finalResponseBody,
             ),
           );
       } catch (err) {
@@ -168,6 +200,7 @@ function generateSchema(
     excludeSecretFields: !policy.bypassSecret,
     excludeTimestamps: true,
     excludeFields: protectedFields,
+    forResponse: true,
   });
 
   const schema: Record<string, unknown> = {

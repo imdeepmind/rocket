@@ -291,6 +291,34 @@ const cacheSchema = {
   ],
 };
 
+const storageSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['engine', 'access', 'connection'],
+  properties: {
+    engine: {type: 'string', enum: ['s3']},
+    access: {type: 'string', enum: ['public', 'private']},
+    connection: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['bucket', 'region'],
+      properties: {
+        bucket: {type: 'string', minLength: 1},
+        region: {type: 'string', minLength: 1},
+        endpoint: {type: 'string', format: 'uri'},
+        forcePathStyle: {type: 'boolean'},
+        accessKeyId: {type: 'string', minLength: 1},
+        secretAccessKey: {type: 'string', minLength: 1},
+      },
+    },
+    publicBaseUrl: {type: 'string', format: 'uri'},
+    presignedUrlExpiresIn: {
+      type: 'string',
+      pattern: '^[1-9]\\d*[smhd]$',
+    },
+  },
+};
+
 const infrastructureSchema = {
   type: 'object',
   required: ['database'],
@@ -298,6 +326,7 @@ const infrastructureSchema = {
   properties: {
     database: databaseSchema,
     cache: cacheSchema,
+    storage: storageSchema,
   },
 };
 
@@ -320,6 +349,7 @@ const fieldSchema = {
         'enum',
         'uuid',
         'ulid',
+        'file',
       ],
     },
     primaryKey: {type: 'boolean'},
@@ -359,6 +389,19 @@ const fieldSchema = {
       items: {type: 'string', minLength: 1},
       minItems: 1,
       uniqueItems: true,
+    },
+    file: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        maxSize: {type: 'integer', minimum: 1},
+        mimeTypes: {
+          type: 'array',
+          items: {type: 'string', minLength: 1},
+          minItems: 1,
+        },
+        prefix: {type: 'string', minLength: 1},
+      },
     },
   },
 };

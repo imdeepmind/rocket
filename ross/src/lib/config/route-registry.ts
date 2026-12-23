@@ -70,6 +70,10 @@ export function getGeneratedApiIdentifiers(
       if ((field.aggregations ?? []).length > 0) {
         addTargets('aggregate', modelName, fieldName, 'getAggregation');
       }
+      if (field.type === 'file' && config.infrastructure?.storage) {
+        addTargets('storage', modelName, fieldName, 'uploadUrl');
+        addTargets('storage', modelName, fieldName, 'downloadUrl');
+      }
     }
   }
 

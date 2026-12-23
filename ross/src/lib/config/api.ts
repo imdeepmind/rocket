@@ -5,6 +5,7 @@ import {
 import {AUTH_OPERATION_MAP} from '@/lib/config/auth-operations';
 import {buildApiIdentifier, parseApiIdentifier} from '@/lib/config/identifier';
 import {deriveApiTags} from '@/lib/config/tags';
+import {INTERNAL_STORAGE_MODEL} from '@/lib/storage/models';
 
 import {
   Aggregation,
@@ -75,11 +76,14 @@ export function resolveApiPolicy(
   const baseOverride = config.apis[baseIdentifier];
 
   const isModelScoped =
-    parsed?.module === 'model' || parsed?.module === 'aggregate';
+    parsed?.module === 'model' ||
+    parsed?.module === 'aggregate' ||
+    parsed?.module === 'storage';
   const isHardBlockedInternalModel =
-    Boolean(config.authentication.enabled) &&
     isModelScoped &&
-    INTERNAL_AUTH_MODELS.has(parsed.model);
+    ((Boolean(config.authentication.enabled) &&
+      INTERNAL_AUTH_MODELS.has(parsed.model)) ||
+      parsed.model === INTERNAL_STORAGE_MODEL);
   const isModelApiDisabled =
     isModelScoped &&
     Boolean(config.data.models[parsed.model]?.disableModelAPIs);

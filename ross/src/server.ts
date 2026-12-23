@@ -8,6 +8,7 @@ import dbPlugin from '@/plugin/database';
 import rateLimitPlugin from '@/plugin/rate-limit';
 import responsePlugin from '@/plugin/response';
 import sspPlugin from '@/plugin/ssp';
+import storagePlugin from '@/plugin/storage';
 import swaggerPlugin from '@/plugin/swagger';
 import webhookPlugin from '@/plugin/webhook';
 
@@ -69,6 +70,9 @@ export async function startServer(
 
   // config-driven cache (Redis or NodeCache)
   await app.register(cachePlugin);
+
+  // config-driven storage (S3)
+  await app.register(storagePlugin);
 
   // config-driven integrations (email)
   if (resolvedConfig.integrations?.email) {

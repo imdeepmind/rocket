@@ -13,6 +13,7 @@ import {
 import {getPublicFields, mapDataTypeToJsonSchema} from '@/lib/schema/types';
 import {buildPreValidation} from '@/lib/server/prevalidation';
 import {applyFilters} from '@/lib/sql/filters';
+import {getFileFields, resolveFileObjectsForRows} from '@/lib/storage/service';
 
 import {
   ModelConfig,
@@ -161,8 +162,28 @@ function registerIndexEndpoint(
 
         await tx.commit();
 
+        const fileFieldNames = getFileFields(model).map(([name]) => name);
+        let responseData: unknown;
+        if (fileFieldNames.length > 0 && app.storage) {
+          const rowsToTransform = isUnique
+            ? res.rows[0]
+              ? [res.rows[0] as Record<string, unknown>]
+              : []
+            : ((res.rows || []) as Record<string, unknown>[]);
+          const transformed = await resolveFileObjectsForRows(
+            app,
+            config,
+            fileFieldNames,
+            rowsToTransform,
+            {presign: Boolean(isUnique)},
+          );
+          responseData = isUnique ? (transformed[0] ?? null) : transformed;
+        } else {
+          responseData = isUnique ? res.rows[0] || null : res.rows || [];
+        }
+
         const responsePayload: Record<string, unknown> = {
-          data: isUnique ? res.rows[0] || null : res.rows || [],
+          data: responseData,
         };
 
         if (!isUnique) {
@@ -219,6 +240,7 @@ function generateSchema(
       ? {
           ...generateJSONValidationSchema(model, {
             excludeSecretFields: excludeSecret,
+            forResponse: true,
           }),
           nullable: true,
         }
@@ -226,6 +248,7 @@ function generateSchema(
           type: 'array',
           items: generateJSONValidationSchema(model, {
             excludeSecretFields: excludeSecret,
+            forResponse: true,
           }),
         },
   };

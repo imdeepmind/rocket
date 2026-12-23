@@ -5,6 +5,10 @@ import {
   getLockedUserFields,
   INTERNAL_AUTH_MODELS,
 } from '@/lib/auth/better-auth/models';
+import {
+  buildStorageObjectsModel,
+  INTERNAL_STORAGE_MODEL,
+} from '@/lib/storage/models';
 
 import {CLIOptions, HTTPMethod, Mode} from '@/interfaces';
 import {
@@ -32,6 +36,7 @@ import {
   ResolvedModelFieldConfig,
   ResolvedModelIndexConfig,
   ResolvedModelRelationConfig,
+  StorageConfig,
   WebhookConfig,
 } from '@/interfaces/config';
 
@@ -278,9 +283,12 @@ export function resolveInfrastructure(
     throw new ConfigError('infrastructure.database is required in prod mode');
   }
 
+  const storage = resolveStorage(infrastructure?.storage);
+
   return {
     database: resolvedDatabase,
     cache: resolveCache(infrastructure?.cache),
+    ...(storage ? {storage} : {}),
   };
 }
 
@@ -295,6 +303,24 @@ function resolveCache(
     engine: cache.engine,
     connection: {url: cache.connection?.url as string},
     timeout: cache.timeout ?? DEFAULT_CACHE_TIMEOUT,
+  };
+}
+
+function resolveStorage(
+  storage: StorageConfig | undefined,
+): ResolvedInfrastructureConfig['storage'] {
+  if (!storage) {
+    return undefined;
+  }
+
+  return {
+    engine: storage.engine,
+    access: storage.access,
+    connection: clone(storage.connection),
+    ...(storage.publicBaseUrl !== undefined
+      ? {publicBaseUrl: storage.publicBaseUrl}
+      : {}),
+    presignedUrlExpiresIn: storage.presignedUrlExpiresIn ?? '15m',
   };
 }
 
@@ -317,9 +343,10 @@ export function resolveModelField(
     aggregations: field.aggregations ? [...field.aggregations] : [],
   };
 
-  // `values` / `default` stay optional and are never materialised.
+  // `values` / `default` / `file` stay optional and are never materialised.
   if ('default' in field) resolved.default = clone(field.default);
   if ('values' in field) resolved.values = [...(field.values ?? [])];
+  if (field.file !== undefined) resolved.file = clone(field.file);
 
   return resolved;
 }
@@ -494,15 +521,17 @@ export function resolveConfig(
   const authentication = resolveAuthentication(raw.authentication);
   const rbac = resolveRbac(raw.rbac);
 
+  const infrastructure = resolveInfrastructure(
+    raw.infrastructure,
+    mode,
+    configDir,
+    cliOptions,
+  );
+
   const config: ResolvedAppConfig = {
     application,
     docs: resolveDocs(raw.docs, mode, application.name),
-    infrastructure: resolveInfrastructure(
-      raw.infrastructure,
-      mode,
-      configDir,
-      cliOptions,
-    ),
+    infrastructure,
     data: resolveData(raw.data, authentication, rbac),
     apis: (raw.apis ? clone(raw.apis) : {}) as ApisConfig,
     customEndpoints: raw.customEndpoints
@@ -513,6 +542,16 @@ export function resolveConfig(
     apiVariants: raw.apiVariants ? clone(raw.apiVariants) : {},
     rbac,
   };
+
+  // Inject storage_objects model when storage is configured
+  if (infrastructure.storage) {
+    if (INTERNAL_STORAGE_MODEL in config.data.models) {
+      throw new ConfigError(
+        `Model name "${INTERNAL_STORAGE_MODEL}" is reserved when infrastructure.storage is configured`,
+      );
+    }
+    config.data.models[INTERNAL_STORAGE_MODEL] = buildStorageObjectsModel();
+  }
 
   return config;
 }

@@ -9,6 +9,7 @@ import {registerGetAllRoutes} from '@/routes/models/get-all';
 import {registerIndexRoutes} from '@/routes/models/index-route';
 import {registerPostRoutes} from '@/routes/models/post';
 import {registerSearchRoutes} from '@/routes/models/search';
+import {registerStorageRoutes} from '@/routes/storage';
 
 import {ResolvedAppConfig} from '@/interfaces/config';
 
@@ -48,6 +49,9 @@ export function registerRoutes(
 
   // authentication
   registerAuthRoutes(app, config);
+
+  // storage (presigned upload / download URLs)
+  registerStorageRoutes(app, config);
 }
 
 export {registerHealthRoute} from '@/routes/health';
