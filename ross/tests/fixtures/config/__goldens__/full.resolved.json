@@ -1118,5 +1118,8 @@
         "description": "Read-only access to published content"
       }
     }
+  },
+  "audit": {
+    "enabled": false
   }
 }

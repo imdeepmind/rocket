@@ -5118,4 +5118,134 @@ describe('validateResolvedConfigShapes', () => {
       'string',
     );
   });
+
+  describe('audit configuration', () => {
+    it('defaults audit to disabled and omits audit_logs model', () => {
+      const resolved = resolveConfig(rawBaseConfig, {mode: 'dev'});
+      expect(resolved.audit).toEqual({enabled: false});
+      expect(resolved.data.models.audit_logs).toBeUndefined();
+
+      const missingOps = resolveConfig(
+        {...rawBaseConfig, audit: {enabled: true}},
+        {mode: 'dev'},
+      );
+      expect(missingOps.audit.enabled).toBe(true);
+      if (missingOps.audit.enabled) {
+        expect(missingOps.audit.operations).toEqual([]);
+      }
+    });
+
+    it('resolves enabled audit config with default fields and injects audit_logs', () => {
+      const resolved = resolveConfig(
+        {
+          ...rawBaseConfig,
+          audit: {
+            enabled: true,
+            operations: ['write', 'update'],
+          },
+        },
+        {mode: 'dev'},
+      );
+      expect(resolved.audit).toEqual({
+        enabled: true,
+        operations: ['write', 'update'],
+        fields: [
+          'apiIdentifier',
+          'resource',
+          'resourceId',
+          'actorId',
+          'actorEmail',
+          'ipAddress',
+          'userAgent',
+          'durationMs',
+        ],
+      });
+      expect(resolved.data.models.audit_logs).toBeDefined();
+      expect(resolved.data.models.audit_logs.disableModelAPIs).toBe(false);
+    });
+
+    it('allows explicit empty fields array when audit is enabled', () => {
+      const resolved = resolveConfig(
+        {
+          ...rawBaseConfig,
+          audit: {
+            enabled: true,
+            operations: ['read'],
+            fields: [],
+          },
+        },
+        {mode: 'dev'},
+      );
+      expect(validateConfig(resolved).audit).toEqual({
+        enabled: true,
+        operations: ['read'],
+        fields: [],
+      });
+    });
+
+    it('rejects reserved audit_logs model collision when audit is enabled', () => {
+      expect(() =>
+        resolveConfig(
+          {
+            ...rawBaseConfig,
+            data: {
+              models: {
+                audit_logs: {
+                  fields: {
+                    id: {
+                      type: 'integer',
+                      primaryKey: true,
+                      autoIncrement: true,
+                    },
+                  },
+                },
+              },
+            },
+            audit: {
+              enabled: true,
+              operations: ['read'],
+            },
+          },
+          {mode: 'dev'},
+        ),
+      ).toThrow(/audit_logs/);
+    });
+
+    it('rejects invalid audit configs', () => {
+      expect(() =>
+        validateConfig({
+          ...resolveConfig(rawBaseConfig, {mode: 'dev'}),
+          audit: {enabled: true, operations: []},
+        }),
+      ).toThrow();
+
+      expect(() =>
+        validateConfig({
+          ...resolveConfig(rawBaseConfig, {mode: 'dev'}),
+          audit: {enabled: true, operations: ['read', 'read']},
+        }),
+      ).toThrow();
+
+      expect(() =>
+        validateConfig({
+          ...resolveConfig(rawBaseConfig, {mode: 'dev'}),
+          audit: {
+            enabled: true,
+            operations: ['invalid' as never],
+          },
+        }),
+      ).toThrow();
+
+      expect(() =>
+        validateConfig({
+          ...resolveConfig(rawBaseConfig, {mode: 'dev'}),
+          audit: {
+            enabled: true,
+            operations: ['read'],
+            fields: ['secretBody' as never],
+          },
+        }),
+      ).toThrow();
+    });
+  });
 });

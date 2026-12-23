@@ -1147,6 +1147,61 @@ const rbacSchema = {
   ],
 };
 
+const auditOperationEnum = ['read', 'write', 'update', 'delete'];
+
+const auditOptionalFieldEnum = [
+  'apiIdentifier',
+  'resource',
+  'resourceId',
+  'actorId',
+  'actorEmail',
+  'ipAddress',
+  'userAgent',
+  'durationMs',
+];
+
+const auditSchema = {
+  oneOf: [
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['enabled'],
+      properties: {
+        enabled: {const: false},
+        operations: {
+          type: 'array',
+          items: {type: 'string', enum: auditOperationEnum},
+          uniqueItems: true,
+        },
+        fields: {
+          type: 'array',
+          items: {type: 'string', enum: auditOptionalFieldEnum},
+          uniqueItems: true,
+        },
+      },
+    },
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['enabled', 'operations'],
+      properties: {
+        enabled: {const: true},
+        operations: {
+          type: 'array',
+          minItems: 1,
+          items: {type: 'string', enum: auditOperationEnum},
+          uniqueItems: true,
+        },
+        fields: {
+          type: 'array',
+          items: {type: 'string', enum: auditOptionalFieldEnum},
+          uniqueItems: true,
+        },
+      },
+    },
+  ],
+};
+
 const schema = {
   type: 'object',
   required: ['application', 'data'],
@@ -1172,6 +1227,7 @@ const schema = {
     integrations: integrationsSchema,
     apiVariants: apiVariantsSchema,
     rbac: rbacSchema,
+    audit: auditSchema,
   },
 };
 
