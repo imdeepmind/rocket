@@ -35,6 +35,73 @@ ajv.addKeyword({
   } as SchemaValidateFunction,
 });
 
+const LOG_LEVELS = [
+  'trace',
+  'debug',
+  'info',
+  'warn',
+  'error',
+  'fatal',
+  'silent',
+];
+const CORS_HTTP_METHODS = [
+  'GET',
+  'HEAD',
+  'PUT',
+  'PATCH',
+  'POST',
+  'DELETE',
+  'OPTIONS',
+];
+const CUSTOM_ENDPOINT_HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const DATABASE_ENGINES = ['sqlite', 'postgres', 'mysql'];
+const FIELD_TYPES = [
+  'integer',
+  'string',
+  'boolean',
+  'text',
+  'datetime',
+  'decimal',
+  'date',
+  'json',
+  'enum',
+  'uuid',
+  'ulid',
+];
+const FIELD_APIS = ['search', 'index', 'edit', 'delete'];
+const QUERY_OPERATIONS = [
+  'eq',
+  'ne',
+  'lt',
+  'lte',
+  'gt',
+  'gte',
+  'in',
+  'not_in',
+  'sort',
+];
+const AGGREGATIONS = ['count', 'avg', 'sum', 'min', 'max', 'frequency'];
+const REFERENTIAL_ACTIONS = [
+  'cascade',
+  'set null',
+  'set default',
+  'restrict',
+  'no action',
+];
+const WEBHOOK_DATA_SOURCES = ['query', 'body', 'params', 'response'];
+const SERVER_SIDE_PARAM_TYPES = ['query', 'body'];
+const COOKIE_SAME_SITE_VALUES = ['lax', 'strict', 'none'];
+const AUTH_DELIVERY_MODES = ['cookie', 'bearer', 'both'];
+const MICROSOFT_PROFILE_PHOTO_SIZES = [
+  48, 64, 96, 120, 240, 360, 432, 504, 648,
+];
+
+const DURATION_PATTERN = '^\\d+[smhd]$';
+const RATE_LIMIT_TIME_WINDOW_PATTERN = '^[1-9]\\d*[smhd]$';
+const VARIANT_NAME_PATTERN = '^[a-zA-Z0-9_-]+$';
+const API_KEY_PATTERN = '^[A-Za-z0-9-_.]+$';
+const ROLE_NAME_PATTERN = '^[a-zA-Z0-9_:-]+$';
+
 const applicationSchema = {
   type: 'object',
   additionalProperties: false,
@@ -44,7 +111,7 @@ const applicationSchema = {
     baseURL: {type: 'string', format: 'uri'},
     logLevel: {
       type: 'string',
-      enum: ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'],
+      enum: LOG_LEVELS,
     },
     rateLimit: {
       type: 'object',
@@ -55,7 +122,7 @@ const applicationSchema = {
         max: {type: 'integer', minimum: 1},
         timeWindow: {
           type: 'string',
-          pattern: '^[1-9]\\d*[smhd]$',
+          pattern: RATE_LIMIT_TIME_WINDOW_PATTERN,
         },
         rateLimitHealthAPI: {type: 'boolean'},
       },
@@ -74,7 +141,7 @@ const applicationSchema = {
           type: 'array',
           items: {
             type: 'string',
-            enum: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+            enum: CORS_HTTP_METHODS,
           },
         },
         allowedHeaders: {
@@ -97,7 +164,7 @@ const applicationSchema = {
       type: 'string',
       minLength: 1,
       maxLength: 25,
-      pattern: '^[a-zA-Z0-9_-]+$',
+      pattern: VARIANT_NAME_PATTERN,
     },
     magicVariables: {
       type: 'object',
@@ -169,7 +236,7 @@ const databaseSchema = {
   type: 'object',
   required: ['engine', 'connection'],
   properties: {
-    engine: {type: 'string', enum: ['sqlite', 'postgres', 'mysql']},
+    engine: {type: 'string', enum: DATABASE_ENGINES},
     connection: {
       type: 'object',
       required: ['url'],
@@ -308,19 +375,7 @@ const fieldSchema = {
   properties: {
     type: {
       type: 'string',
-      enum: [
-        'integer',
-        'string',
-        'boolean',
-        'text',
-        'datetime',
-        'decimal',
-        'date',
-        'json',
-        'enum',
-        'uuid',
-        'ulid',
-      ],
+      enum: FIELD_TYPES,
     },
     primaryKey: {type: 'boolean'},
     autoIncrement: {type: 'boolean'},
@@ -334,7 +389,7 @@ const fieldSchema = {
       type: 'array',
       items: {
         type: 'string',
-        enum: ['search', 'index', 'edit', 'delete'],
+        enum: FIELD_APIS,
       },
       uniqueItems: true,
     },
@@ -342,7 +397,7 @@ const fieldSchema = {
       type: 'array',
       items: {
         type: 'string',
-        enum: ['eq', 'ne', 'lt', 'lte', 'gt', 'gte', 'in', 'not_in', 'sort'],
+        enum: QUERY_OPERATIONS,
       },
       uniqueItems: true,
     },
@@ -350,7 +405,7 @@ const fieldSchema = {
       type: 'array',
       items: {
         type: 'string',
-        enum: ['count', 'avg', 'sum', 'min', 'max', 'frequency'],
+        enum: AGGREGATIONS,
       },
       uniqueItems: true,
     },
@@ -409,11 +464,11 @@ const relationSchema = {
     },
     onDelete: {
       type: 'string',
-      enum: ['cascade', 'set null', 'set default', 'restrict', 'no action'],
+      enum: REFERENTIAL_ACTIONS,
     },
     onUpdate: {
       type: 'string',
-      enum: ['cascade', 'set null', 'set default', 'restrict', 'no action'],
+      enum: REFERENTIAL_ACTIONS,
     },
   },
 };
@@ -462,7 +517,7 @@ const webhookSchema = {
       type: 'array',
       items: {
         type: 'string',
-        enum: ['query', 'body', 'params', 'response'],
+        enum: WEBHOOK_DATA_SOURCES,
       },
       minItems: 1,
     },
@@ -553,7 +608,7 @@ const customEndpointSchema = {
   properties: {
     method: {
       type: 'string',
-      enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+      enum: CUSTOM_ENDPOINT_HTTP_METHODS,
     },
     path: {
       type: 'string',
@@ -578,7 +633,7 @@ const serverSideParamSchema = {
   properties: {
     type: {
       type: 'string',
-      enum: ['query', 'body'],
+      enum: SERVER_SIDE_PARAM_TYPES,
     },
     name: {
       type: 'string',
@@ -591,23 +646,10 @@ const serverSideParamSchema = {
   },
 };
 
-const queryOperationValues = [
-  'eq',
-  'ne',
-  'lt',
-  'lte',
-  'gt',
-  'gte',
-  'in',
-  'not_in',
-  'sort',
-];
-const aggregationValues = ['count', 'avg', 'sum', 'min', 'max', 'frequency'];
-
 const apisSchema = {
   type: 'object',
   patternProperties: {
-    '^[A-Za-z0-9-_.]+$': {
+    [API_KEY_PATTERN]: {
       type: 'object',
       properties: {
         enabled: {
@@ -651,7 +693,7 @@ const apisSchema = {
           type: 'array',
           items: {
             type: 'string',
-            enum: queryOperationValues,
+            enum: QUERY_OPERATIONS,
           },
           uniqueItems: true,
           minItems: 1,
@@ -660,7 +702,7 @@ const apisSchema = {
           type: 'array',
           items: {
             type: 'string',
-            enum: aggregationValues,
+            enum: AGGREGATIONS,
           },
           uniqueItems: true,
           minItems: 1,
@@ -677,8 +719,6 @@ const customEndpointsSchema = {
   additionalProperties: customEndpointSchema,
 };
 
-const durationPattern = '^\\d+[smhd]$';
-
 const sessionCookieSchema = {
   type: 'object',
   additionalProperties: false,
@@ -686,7 +726,7 @@ const sessionCookieSchema = {
     prefix: {type: 'string', minLength: 1},
     secure: {type: 'boolean'},
     httpOnly: {type: 'boolean'},
-    sameSite: {type: 'string', enum: ['lax', 'strict', 'none']},
+    sameSite: {type: 'string', enum: COOKIE_SAME_SITE_VALUES},
     domain: {type: 'string', minLength: 1},
   },
 };
@@ -695,8 +735,8 @@ const sessionSchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    expiresIn: {type: 'string', pattern: durationPattern},
-    updateAge: {type: 'string', pattern: durationPattern},
+    expiresIn: {type: 'string', pattern: DURATION_PATTERN},
+    updateAge: {type: 'string', pattern: DURATION_PATTERN},
     storeInDatabase: {type: 'boolean'},
     cookie: sessionCookieSchema,
   },
@@ -789,7 +829,7 @@ const socialProvidersMapSchema = {
       authority: {type: 'string', minLength: 1},
       profilePhotoSize: {
         type: 'integer',
-        enum: [48, 64, 96, 120, 240, 360, 432, 504, 648],
+        enum: MICROSOFT_PROFILE_PHOTO_SIZES,
       },
       disableProfilePhoto: {type: 'boolean'},
     }),
@@ -863,7 +903,7 @@ const authProvidersSchema = {
         requireEmailVerification: {type: 'boolean'},
         minPasswordLength: {type: 'integer', minimum: 1},
         maxPasswordLength: {type: 'integer', minimum: 1},
-        otpExpiresIn: {type: 'string', pattern: durationPattern},
+        otpExpiresIn: {type: 'string', pattern: DURATION_PATTERN},
       },
     },
     social: socialProvidersMapSchema,
@@ -894,7 +934,7 @@ const authenticationSchema = {
         },
         delivery: {
           type: 'string',
-          enum: ['cookie', 'bearer', 'both'],
+          enum: AUTH_DELIVERY_MODES,
         },
         session: sessionSchema,
         providers: authProvidersSchema,
@@ -903,7 +943,7 @@ const authenticationSchema = {
           additionalProperties: false,
           properties: {
             enabled: {type: 'boolean'},
-            defaultExpiresIn: {type: 'string', pattern: durationPattern},
+            defaultExpiresIn: {type: 'string', pattern: DURATION_PATTERN},
             prefix: {type: 'string', minLength: 1},
           },
         },
@@ -912,7 +952,7 @@ const authenticationSchema = {
           additionalProperties: false,
           properties: {
             enabled: {type: 'boolean'},
-            otpPeriod: {type: 'string', pattern: durationPattern},
+            otpPeriod: {type: 'string', pattern: DURATION_PATTERN},
             issuer: {type: 'string', minLength: 1},
           },
         },
@@ -921,9 +961,9 @@ const authenticationSchema = {
           additionalProperties: false,
           properties: {
             enabled: {type: 'boolean'},
-            expirationTime: {type: 'string', pattern: durationPattern},
-            rotationInterval: {type: 'string', pattern: durationPattern},
-            gracePeriod: {type: 'string', pattern: durationPattern},
+            expirationTime: {type: 'string', pattern: DURATION_PATTERN},
+            rotationInterval: {type: 'string', pattern: DURATION_PATTERN},
+            gracePeriod: {type: 'string', pattern: DURATION_PATTERN},
           },
         },
         rateLimit: {
@@ -931,7 +971,7 @@ const authenticationSchema = {
           additionalProperties: false,
           properties: {
             enabled: {type: 'boolean'},
-            window: {type: 'string', pattern: durationPattern},
+            window: {type: 'string', pattern: DURATION_PATTERN},
             max: {type: 'integer', minimum: 1},
           },
         },
@@ -1008,7 +1048,7 @@ const integrationsSchema = {
 const apiVariantsSchema = {
   type: 'object',
   patternProperties: {
-    '^[A-Za-z0-9-_.]+$': {
+    [API_KEY_PATTERN]: {
       type: 'object',
       required: ['variants'],
       additionalProperties: false,
@@ -1020,7 +1060,7 @@ const apiVariantsSchema = {
             type: 'string',
             minLength: 1,
             maxLength: 25,
-            pattern: '^[a-zA-Z0-9_-]+$',
+            pattern: VARIANT_NAME_PATTERN,
           },
           uniqueItems: true,
         },
@@ -1052,7 +1092,7 @@ const rolesSchema = {
   type: 'object',
   minProperties: 1,
   patternProperties: {
-    '^[a-zA-Z0-9_:-]+$': roleSchema,
+    [ROLE_NAME_PATTERN]: roleSchema,
   },
   additionalProperties: false,
 };
@@ -1077,7 +1117,7 @@ const rbacSchema = {
         roles: {
           type: 'object',
           patternProperties: {
-            '^[a-zA-Z0-9_:-]+$': roleSchema,
+            [ROLE_NAME_PATTERN]: roleSchema,
           },
           additionalProperties: false,
         },

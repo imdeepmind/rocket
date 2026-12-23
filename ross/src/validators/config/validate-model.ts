@@ -71,7 +71,6 @@ function mapModelTypeToJsonSchema(type: string): string {
     case 'uuid':
     case 'ulid':
       return 'string';
-    /* istanbul ignore next */
     default:
       return 'string';
   }
